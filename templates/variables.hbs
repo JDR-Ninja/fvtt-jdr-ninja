@@ -1,34 +1,28 @@
 <div class="standard-form jn-layout jn-variables">
   <div class="jn-scroll">
     {{#if error}}<p class="notice notice-error" role="alert">{{error}}</p>{{else}}
-    <p class="hint">{{localize "JDRNINJA.variables.hint"}}</p>
-    <div class="jn-toolbar">
+    <div class="jn-toolbar jn-variable-bar">
       <div class="jn-tabs" role="tablist" aria-label="{{localize 'JDRNINJA.variables.scope'}}">
         {{#each scopes}}<button type="button" role="tab" data-action="scope" data-value="{{value}}" aria-selected="{{selected}}">{{label}}</button>{{/each}}
       </div>
       <span class="jn-pill jn-pill--{{statusPill.level}}"><i class="fa-solid {{statusPill.icon}}" aria-hidden="true"></i>{{status}}</span>
-    </div>
-    <div class="jn-toolbar jn-variable-controller">
-      <span class="jn-muted">{{localize "JDRNINJA.variables.controller"}}:</span>
-      <strong>{{controllerName}}</strong>
-      <span class="jn-pill jn-pill--{{controllerPill.level}}"><i class="fa-solid {{controllerPill.icon}}" aria-hidden="true"></i>{{controllerOnline}}</span>
-      {{#if canAssign}}<select name="controller" aria-label="{{localize 'JDRNINJA.variables.controller'}}">{{#each controllers}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
-      <button type="button" data-action="controller"><i class="fa-solid fa-user-check" aria-hidden="true"></i> {{localize "JDRNINJA.variables.assign"}}</button>{{/if}}
+      <div class="jn-tabs" role="tablist" aria-label="{{localize 'JDRNINJA.variables.tabs'}}">{{#each tabs}}<button type="button" role="tab" data-action="switchTab" data-value="{{value}}" aria-selected="{{selected}}">{{label}}</button>{{/each}}</div>
     </div>
     {{#if uncertain}}<p class="notice notice-warning" role="alert">{{localize "JDRNINJA.variables.error.uncertain"}} <button type="button" data-action="reconcile"><i class="fa-solid fa-rotate" aria-hidden="true"></i> {{localize "JDRNINJA.variables.reconcile"}}</button></p>{{/if}}
     <div class="jn-variable-columns">
       <section class="jn-variable-records">
-        <div class="jn-tabs" role="tablist" aria-label="{{localize 'JDRNINJA.variables.tabs'}}">{{#each tabs}}<button type="button" role="tab" data-action="switchTab" data-value="{{value}}" aria-selected="{{selected}}">{{label}}</button>{{/each}}</div>
         <div class="jn-toolbar jn-variable-search">
           <label class="search"><span class="jn-sr-only">{{localize "JDRNINJA.variables.search"}}</span><input name="search" type="search" value="{{search}}" placeholder="{{localize 'JDRNINJA.variables.search'}}"></label>
           {{#if writable}}<button type="button" data-action="create"><i class="fa-solid fa-plus" aria-hidden="true"></i> {{localize "JDRNINJA.variables.create"}}</button>{{/if}}
         </div>
-        <div class="jn-variable-list">
-          {{#each rows}}<button class="jn-card jn-variable-row" type="button" data-action="select" data-id="{{id}}" data-row-name="{{name}}" aria-pressed="{{selected}}" {{#if hidden}}hidden{{/if}}>
-            <span class="jn-variable-row__main"><strong>{{name}}</strong><span class="jn-variable-value" data-state-id="{{id}}">{{value}}</span></span>
-            <small class="jn-muted">{{type}} · {{kind}}</small></button>
-          {{else}}<p class="jn-muted">{{localize "JDRNINJA.variables.empty"}}</p>{{/each}}
-        </div>
+        {{#if rows.length}}<ul class="jn-rows jn-variable-list">
+          {{#each rows}}<li class="jn-row jn-variable-row{{#if selected}} is-selected{{/if}}" data-row-name="{{name}}" {{#if hidden}}hidden{{/if}}>
+            <button class="jn-variable-select" type="button" data-action="select" data-id="{{id}}" aria-pressed="{{selected}}">
+              <span class="jn-variable-row__main"><strong class="jn-row-name">{{name}}</strong><span class="jn-variable-value" data-state-id="{{id}}">{{value}}</span></span>
+              <small class="jn-muted">{{type}} · {{kind}}</small>
+            </button>
+          </li>{{/each}}
+        </ul>{{else}}<p class="jn-muted">{{localize "JDRNINJA.variables.empty"}}</p>{{/if}}
       </section>
       <section class="jn-variable-editor">
         <p class="notice notice-warning" data-stale role="alert" {{#unless stale}}hidden{{/unless}}>{{localize "JDRNINJA.variables.error.conflict"}}</p>
@@ -77,9 +71,10 @@
           <div class="form-group stacked">
             <label for="jn-variable-expression">{{localize "JDRNINJA.variables.expression"}}</label>
             <div class="form-fields"><textarea id="jn-variable-expression" rows="4" data-field="expression" aria-describedby="jn-variable-expression-hint" {{#if readOnly}}disabled{{/if}}>{{expressionText}}</textarea></div>
-            <p class="hint" id="jn-variable-expression-hint">{{localize "JDRNINJA.variables.expressionHint"}}</p>
+            <p class="hint" id="jn-variable-expression-hint" {{#unless syntaxOpen}}hidden{{/unless}}>{{localize "JDRNINJA.variables.expressionHint"}}</p>
           </div>
-          <div class="jn-toolbar jn-variable-insert"><select name="reference" aria-label="{{localize 'JDRNINJA.variables.insert'}}" {{#if readOnly}}disabled{{/if}}>{{#each referenceGroups}}<optgroup label="{{label}}">{{#each options}}<option value="{{value}}">{{label}}</option>{{/each}}</optgroup>{{/each}}</select><button type="button" data-action="insert" {{#if readOnly}}disabled{{/if}}><i class="fa-solid fa-at" aria-hidden="true"></i> {{localize "JDRNINJA.variables.insert"}}</button></div>
+          <div class="jn-toolbar jn-variable-insert"><select name="reference" aria-label="{{localize 'JDRNINJA.variables.insert'}}" {{#if readOnly}}disabled{{/if}}>{{#each referenceGroups}}<optgroup label="{{label}}">{{#each options}}<option value="{{value}}">{{label}}</option>{{/each}}</optgroup>{{/each}}</select><button type="button" data-action="insert" {{#if readOnly}}disabled{{/if}}><i class="fa-solid fa-at" aria-hidden="true"></i> {{localize "JDRNINJA.variables.insert"}}</button>
+            <button type="button" class="jn-fold-toggle" data-fold-toggle="syntax" aria-controls="jn-variable-expression-hint" aria-expanded="{{syntaxOpen}}">{{localize "JDRNINJA.variables.syntaxHelp"}} <i class="fa-solid fa-chevron-right jn-chevron" aria-hidden="true"></i></button></div>
           {{/if}}
           {{#if selection}}
           <div class="jn-grid-2">
@@ -109,7 +104,7 @@
               {{#if entry}}<div class="jn-toolbar jn-variable-value__actions">
                 <button type="button" class="jn-icon-button" data-action="entryUp" data-id="{{key}}" aria-label="{{localize 'JDRNINJA.variables.up'}}" data-tooltip="{{localize 'JDRNINJA.variables.up'}}" {{#if first}}disabled{{else if readOnly}}disabled{{/if}}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
                 <button type="button" class="jn-icon-button" data-action="entryDown" data-id="{{key}}" aria-label="{{localize 'JDRNINJA.variables.down'}}" data-tooltip="{{localize 'JDRNINJA.variables.down'}}" {{#if last}}disabled{{else if readOnly}}disabled{{/if}}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
-                <button type="button" class="jn-icon-button jn-danger" data-action="entryRemove" data-id="{{key}}" aria-label="{{localize 'JDRNINJA.variables.remove'}}" data-tooltip="{{localize 'JDRNINJA.variables.remove'}}" {{#if readOnly}}disabled{{/if}}><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                <button type="button" class="jn-icon-button jn-quiet" data-action="entryRemove" data-id="{{key}}" aria-label="{{localize 'JDRNINJA.variables.remove'}}" data-tooltip="{{localize 'JDRNINJA.variables.remove'}}" {{#if readOnly}}disabled{{/if}}><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
               </div>
               {{else}}<label class="checkbox"><input type="checkbox" data-value-field="unset" {{#if unset}}checked{{/if}} {{#if readOnly}}disabled{{/if}}> {{localize "JDRNINJA.variables.unset"}}</label>{{/if}}
             </div>
@@ -167,19 +162,20 @@
           </div>
         </div>
         {{/if}}
-        <p class="jn-muted jn-variable-deps"><i class="fa-solid fa-link" aria-hidden="true"></i><span>{{localize "JDRNINJA.variables.dependencies"}}: {{#each dependencies}}{{this}}{{#unless @last}}, {{/unless}}{{else}}{{localize "JDRNINJA.variables.none"}}{{/each}}</span><i class="fa-solid fa-circle-info jn-info" tabindex="0" role="img" aria-label="{{localize 'JDRNINJA.variables.externalReferences'}}" data-tooltip="{{localize 'JDRNINJA.variables.externalReferences'}}"></i></p>
+        <p class="jn-muted jn-variable-deps">
+          {{#if showCurrent}}<span>{{localize "JDRNINJA.variables.current"}}</span> <strong class="jn-variable-current" data-state-id="{{id}}">{{currentValue}}</strong> <span aria-hidden="true">·</span> <span>{{#if dependencies.length}}{{localize "JDRNINJA.variables.dependencies"}}: {{#each dependencies}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}{{else}}{{localize "JDRNINJA.variables.noOtherUse"}}{{/if}}</span>
+          {{else}}<i class="fa-solid fa-link" aria-hidden="true"></i><span>{{localize "JDRNINJA.variables.dependencies"}}: {{#each dependencies}}{{this}}{{#unless @last}}, {{/unless}}{{else}}{{localize "JDRNINJA.variables.none"}}{{/each}}</span>{{/if}}
+          <i class="fa-solid fa-circle-info jn-info" tabindex="0" role="img" aria-label="{{localize 'JDRNINJA.variables.externalReferences'}}" data-tooltip="{{localize 'JDRNINJA.variables.externalReferences'}}"></i></p>
         {{/with}}{{else}}<p class="jn-muted jn-variable-empty"><i class="fa-solid fa-arrow-pointer" aria-hidden="true"></i><span>{{localize "JDRNINJA.variables.selectHint"}}</span></p>{{/if}}
       </section>
     </div>
     {{/if}}
   </div>
-  {{#with editor}}
+  {{#unless error}}
   <footer class="form-footer jn-footer">
-    {{#if writable}}<button type="button" class="bright" data-action="save" {{#if ../busy}}disabled{{/if}}><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> {{localize "JDRNINJA.variables.save"}}</button>{{/if}}
-    <button type="button" data-action="preview"><i class="fa-solid fa-eye" aria-hidden="true"></i> {{localize "JDRNINJA.variables.preview"}}</button>
-    {{#if writable}}<button type="button" data-action="duplicate"><i class="fa-solid fa-clone" aria-hidden="true"></i> {{localize "JDRNINJA.variables.duplicate"}}</button>{{/if}}
-    <button type="button" data-action="reload"><i class="fa-solid fa-rotate" aria-hidden="true"></i> {{localize "JDRNINJA.variables.reload"}}</button>
-    {{#if writable}}{{#if existing}}<button type="button" class="jn-danger" data-action="remove"><i class="fa-solid fa-trash" aria-hidden="true"></i> {{localize "JDRNINJA.variables.remove"}}</button>{{/if}}{{/if}}
+    {{#if editor}}{{#if writable}}<button type="button" class="bright" data-action="save" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> {{localize "JDRNINJA.variables.save"}}</button>{{/if}}
+    <button type="button" data-action="preview"><i class="fa-solid fa-eye" aria-hidden="true"></i> {{localize "JDRNINJA.variables.preview"}}</button>{{/if}}
+    {{> "modules/jdr-ninja/templates/menu.hbs"}}
   </footer>
-  {{/with}}
+  {{/unless}}
 </div>

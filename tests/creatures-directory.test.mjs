@@ -70,14 +70,13 @@ test("generator shortcuts appear only after the server grants access, with short
   assert.equal(calls, 1, "known access is not checked again");
   const buttons = view.buttons();
   assert.deepEqual(buttons.map(button => [button.className, button.textContent, button.attributes["data-tooltip"]]), [
-    ["jdr-ninja-creature-open jn-directory-button", strings["JDRNINJA.creatures.monsterShortcut"], strings["JDRNINJA.creatures.monster"]],
-    ["jdr-ninja-creature-open jn-directory-button", strings["JDRNINJA.creatures.npcShortcut"], strings["JDRNINJA.creatures.npc"]]]);
+    ["jdr-ninja-creature-open jn-directory-button", "", strings["JDRNINJA.creatures.monster"]],
+    ["jdr-ninja-creature-open jn-directory-button", "", strings["JDRNINJA.creatures.npc"]]]);
   assert(buttons.every(button => !/premium/i.test(button.textContent)));
   assert(buttons.every(button => button.type === "button" && button.title === undefined), "the tooltip replaces the title attribute");
-  // Built by the shared helper: the full title is the accessible name as well as the tooltip, and the short label sits in a span.
+  // Built by the shared helper: an icon alone, and the full title is the accessible name as well as the hint.
   assert.deepEqual(buttons.map(button => button.attributes["aria-label"]), [strings["JDRNINJA.creatures.monster"], strings["JDRNINJA.creatures.npc"]]);
-  assert.deepEqual(buttons.map(button => button.children.map(node => node.tag)), [["i", "span"], ["i", "span"]]);
-  assert.deepEqual(buttons.map(button => button.children[1].textContent), [strings["JDRNINJA.creatures.monsterShortcut"], strings["JDRNINJA.creatures.npcShortcut"]]);
+  assert.deepEqual(buttons.map(button => button.children.map(node => node.tag)), [["i"], ["i"]]);
   assert.deepEqual(buttons.map(button => [button.children[0].tag, button.children[0].className, button.children[0].attributes["aria-hidden"]]), [
     ["i", "fa-solid fa-dragon", "true"], ["i", "fa-solid fa-masks-theater", "true"]], "an icon each, hidden from assistive technology; the NPC has the masks");
   // Both live in one compact row, below Foundry's own buttons and inside the header actions.
@@ -141,8 +140,8 @@ test("without header actions the shortcuts fall back to the directory footer, th
 });
 
 test("denied, failed or locally unavailable access shows no shortcut and never loops on checks", async () => {
-  for (const [name, reply] of [["subscription", () => ({ ok: true, data: capabilityFixture(true, false) })],
-    ["permission", () => ({ ok: true, data: capabilityFixture(false, true) })], ["network", () => ({ ok: false, reason: "network" })]]) {
+  for (const [name, reply] of [["subscription", () => ({ ok: true, data: capabilityFixture(false) })],
+    ["network", () => ({ ok: false, reason: "network" })]]) {
     reset(); answer = reply;
     const view = directory();
     for (let i = 0; i < 3; i++) { renderCreatureButtons(null, view.html); await settle(); }

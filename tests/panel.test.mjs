@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import Handlebars from "handlebars";
 import { registerSettings } from "../scripts/settings.js";
-import { ENDPOINTS } from "../scripts/constants.js";
+import { PAIRING_TEMPLATE } from "../scripts/ui/pairing.js";
+import { MENU_TEMPLATE } from "../scripts/ui/menu.js";
 import { creatureClient } from "../scripts/creatures/api.js";
 
 class Application {
@@ -46,20 +47,32 @@ const withTemplate = async (language, callback) => {
   const copy = JSON.parse(await readFile(new URL(`../lang/${language}.json`, import.meta.url), "utf8"));
   const renderer = Handlebars.create();
   renderer.registerHelper("localize", key => copy[key] ?? key);
+  renderer.registerPartial(PAIRING_TEMPLATE, await readFile(new URL("../templates/pairing.hbs", import.meta.url), "utf8"));
+  renderer.registerPartial(MENU_TEMPLATE, await readFile(new URL("../templates/menu.hbs", import.meta.url), "utf8"));
   const render = renderer.compile(await readFile(new URL("../templates/connections.hbs", import.meta.url), "utf8"));
   return callback(render, copy);
 };
+/** A window element that holds no listener: what `bindMenus` needs of the root it is given. */
+const noEvents = { addEventListener() {}, removeEventListener() {} };
 const count = (html, pattern) => (html.match(pattern) ?? []).length;
 const actionNames = state => state.actions.map(control => control.variant ? `${control.name}.${control.variant}` : control.name);
 
-test("settings keep account tokens client-scoped and Atlas tokens world-scoped, outside native configuration fields", () => {
+test("settings keep the account credential client-scoped and everything Atlas world-scoped, outside native configuration fields", () => {
   const settings = [];
   let menu;
   const previous = game.settings;
   game.settings = { register: (_module, key, options) => settings.push({ key, ...options }),
     registerMenu: (_module, key, options) => { if (key === "connections") menu = options; } };
   try { registerSettings({ menus: { connections: ConnectionPanel } }); } finally { game.settings = previous; }
-  assert.equal(settings.length, 20);
+  assert.equal(settings.length, 24);
+  // Atlas has no credential setting: the account's token and address are the only ones. Its own settings are the world, the
+  // exclusions, the secrets switch, the state of a new article, the live job and the one-time notice.
+  assert.deepEqual(settings.map(setting => setting.key).filter(key => key.startsWith("atlas")).sort(),
+    ["atlasAccountNotice", "atlasCampaignId", "atlasEnabled", "atlasExclusions", "atlasIncludeSecrets", "atlasLiveJobId",
+      "atlasMarkClaimable", "atlasNewArticleAccess", "atlasWorldId"]);
+  const byKey = key => settings.find(setting => setting.key === key);
+  assert.deepEqual(["atlasExclusions", "atlasIncludeSecrets", "atlasNewArticleAccess", "atlasLiveJobId", "atlasWorldId"].map(key => [byKey(key).type, byKey(key).default]),
+    [[Object, { types: [], articles: [] }], [Boolean, false], [String, "draft"], [String, ""], [String, ""]]);
   for (const setting of settings) {
     assert.equal(setting.scope, setting.key === "variablesPersonal" ? "user" : setting.key === "variablesWorld" || setting.key.startsWith("atlas") ? "world" : "client");
   }
@@ -77,7 +90,7 @@ test("settings keep account tokens client-scoped and Atlas tokens world-scoped, 
   assert.equal(menu.type.panel, ConnectionPanel);
 });
 
-test("the settings tab lists only windows to open: Connections first, and no setting of the module is a native line", () => {
+test("the settings tab lists one line, Connections, and no setting of the module is a native line", () => {
   const settings = new Map(), menus = new Map();
   const callbacks = { onAtlasChange() {}, onAccountChange() {}, onOverlaySwitch() {}, onOverlayPreference() {}, onStreamDeckChange() {}, onCreaturesChange() {} };
   const previous = game.settings, previousGM = game.user.isGM;
@@ -86,15 +99,15 @@ test("the settings tab lists only windows to open: Connections first, and no set
     for (const isGM of [true, false]) {
       game.user.isGM = isGM;
       settings.clear(); menus.clear();
-      registerSettings({ menus: { connections: ConnectionPanel, monster: MonsterGeneratorPanel, npc: NpcGeneratorPanel,
-        variables: VariablePanel, macroArguments: MacroArgumentsPanel }, ...callbacks });
+      registerSettings({ menus: { connections: ConnectionPanel }, ...callbacks });
+      assert.deepEqual([...menus.keys()], ["connections"], `GM ${isGM}`);
       // V14 SettingsConfig#_prepareCategoryData lists the `config` settings of a module after all its menus.
       assert.deepEqual([...settings].filter(([, setting]) => setting.config).map(([key]) => key), [], `GM ${isGM}`);
       for (const [key, setting] of settings) {
         assert.equal(setting.name, undefined, key);
         assert.equal(setting.hint, undefined, key);
       }
-      assert.equal(settings.size, 20);
+      assert.equal(settings.size, 24);
     }
     // The saved values survive: keys, scopes, defaults, choices and callbacks are those of the native lines.
     const field = key => settings.get(key);
@@ -109,62 +122,36 @@ test("the settings tab lists only windows to open: Connections first, and no set
   } finally { game.settings = previous; game.user.isGM = previousGM; }
 });
 
-test("every settings menu registers a launcher that opens its window's singleton, never a second window", async () => {
+test("Connections is the module's one settings line: a launcher that opens the window's singleton, never a second window", async () => {
   const menus = new Map();
   const previous = game.settings;
   game.settings = { register() {}, registerMenu: (_module, key, options) => menus.set(key, options) };
-  const windows = { connections: ConnectionPanel, monsterGenerator: MonsterGeneratorPanel, npcGenerator: NpcGeneratorPanel,
-    variables: VariablePanel, macroArguments: MacroArgumentsPanel };
   try {
+    // Window classes handed over for the lines that are gone register nothing.
     registerSettings({ menus: { connections: ConnectionPanel, monster: MonsterGeneratorPanel, npc: NpcGeneratorPanel,
       variables: VariablePanel, macroArguments: MacroArgumentsPanel } });
   } finally { game.settings = previous; }
-  assert.deepEqual([...menus.keys()].sort(), Object.keys(windows).sort());
-  // V14 lists the menus of a module in registration order, before its settings: Connections is the first line.
-  assert.deepEqual([...menus.keys()], ["connections", "monsterGenerator", "npcGenerator", "variables", "macroArguments"]);
-  assert.equal(menus.get("connections").name, "JDRNINJA.menu.name");
-  assert.equal(menus.get("connections").label, "JDRNINJA.menu.label");
-  assert.equal(menus.get("connections").icon, "fa-solid fa-link");
-  // Generator menus show the short label and their window's icon, with no premium marker, and each its own hint.
-  for (const [key, kind] of [["monsterGenerator", "monster"], ["npcGenerator", "npc"]]) {
-    assert.equal(menus.get(key).label, `JDRNINJA.creatures.${kind}Shortcut`);
-    assert.equal(menus.get(key).hint, `JDRNINJA.creatures.${kind}MenuHint`);
-    assert.equal(menus.get(key).icon, windows[key].DEFAULT_OPTIONS.window.icon);
-  }
-  assert.equal(menus.get("monsterGenerator").icon, "fa-solid fa-dragon");
-  assert.equal(menus.get("npcGenerator").icon, "fa-solid fa-masks-theater");
-  // Variables and Macros: the line carries the window's name and introduction, the button names the action.
-  for (const [key, button, hint, icon] of [["variables", "variablesButton", "variables.hint", "fa-solid fa-sliders"],
-    ["macroArguments", "macroArgumentsButton", "variables.macroHint", "fa-solid fa-code"]]) {
-    const menu = menus.get(key);
-    assert.equal(menu.name, `JDRNINJA.variables.menu.${key}`);
-    assert.equal(menu.label, `JDRNINJA.variables.menu.${button}`);
-    assert.notEqual(menu.label, menu.name);
-    assert.equal(menu.hint, `JDRNINJA.${hint}`);
-    assert.equal(menu.icon, icon);
-  }
-  assert.notEqual(menus.get("variables").hint, menus.get("macroArguments").hint);
-  // Read aloud, in every language: the button does not repeat the name of its line, and each hint is its own sentence.
+  assert.deepEqual([...menus.keys()], ["connections"]);
+  const menu = menus.get("connections");
+  assert.equal(menu.name, "JDRNINJA.menu.name");
+  assert.equal(menu.label, "JDRNINJA.menu.label");
+  assert.equal(menu.icon, "fa-solid fa-link");
+  assert.equal(menu.restricted, false, "a player has the line too");
+  // The strings of the removed lines are gone from every language.
   for (const locale of ["fr", "en", "es", "de", "it"]) {
     const copy = JSON.parse(await readFile(new URL(`../lang/${locale}.json`, import.meta.url), "utf8"));
-    for (const key of ["variables", "macroArguments"]) {
-      assert(copy[`JDRNINJA.variables.menu.${key}Button`], `${locale} ${key}`);
-      assert.notEqual(copy[`JDRNINJA.variables.menu.${key}Button`], copy[`JDRNINJA.variables.menu.${key}`], `${locale} ${key}`);
+    for (const key of ["variables.menu.variablesButton", "variables.menu.macroArgumentsButton", "creatures.monsterMenuHint", "creatures.npcMenuHint"]) {
+      assert.equal(copy[`JDRNINJA.${key}`], undefined, `${locale} ${key}`);
     }
-    for (const key of ["creatures.monsterMenuHint", "creatures.npcMenuHint"]) assert(copy[`JDRNINJA.${key}`], `${locale} ${key}`);
-    assert.notEqual(copy["JDRNINJA.creatures.monsterMenuHint"], copy["JDRNINJA.creatures.npcMenuHint"], locale);
     assert.notEqual(copy["JDRNINJA.variables.hint"], copy["JDRNINJA.variables.macroHint"], locale);
   }
-  for (const [key, Window] of Object.entries(windows)) {
-    const menu = menus.get(key), opened = { window: key };
-    assert(menu.type.prototype instanceof Application, key);
-    assert(!(menu.type.prototype instanceof Window), key);
-    // V14 SettingsConfig#onOpenSubmenu: `new menu.type()` then `render(true)`.
-    const open = Window.open;
-    Window.open = () => opened;
-    try { assert.equal(await new menu.type().render(true), opened, key); }
-    finally { Window.open = open; }
-  }
+  assert(menu.type.prototype instanceof Application);
+  assert(!(menu.type.prototype instanceof ConnectionPanel));
+  // V14 SettingsConfig#onOpenSubmenu: `new menu.type()` then `render(true)`.
+  const open = ConnectionPanel.open, opened = { window: "connections" };
+  ConnectionPanel.open = () => opened;
+  try { assert.equal(await new menu.type().render(true), opened); }
+  finally { ConnectionPanel.open = open; }
 });
 
 test("Connections has one window: reopening fronts it, the menu reuses it and closing allows a fresh one", async () => {
@@ -203,7 +190,7 @@ test("render context never contains saved credentials or equates a stored token 
   const checked = await panel._prepareContext();
   assert(!JSON.stringify(checked).includes("fixture-secret"));
   assert.equal(checked.account.state, "verified");
-  assert.equal(checked.account.pill.label, "JDRNINJA.status.connected");
+  assert.equal(checked.account.pill.label, "JDRNINJA.panel.state.active");
   assert.equal(checked.account.label, "Test account");
 });
 
@@ -214,26 +201,27 @@ test("a player sees the account, Stream Deck and the overlay, never the creature
     const context = await new ConnectionPanel()._prepareContext();
     assert.equal(context.isGM, false);
     assert.deepEqual(context.features.map(feature => feature.id), ["stream-deck", "overlay"]);
-    assert.equal(context.atlas.configured, false);
-    assert.equal(context.atlas.tokenInAdvanced, false);
+    assert.equal(context.atlas, undefined);
   } finally { game.user.isGM = previous; }
 });
 
-test("a subscription link appears only where a subscription is missing: no account, or a check that found none", async () => {
+test("a subscription link appears only where a subscription is missing, never for a missing account", async () => {
   keysAsText();
   const savedAccess = creatureClient.access, savedSettings = game.settings;
   compatibleWorld();
   try {
     await withTemplate("fr", async render => {
       for (const [values, account, atlas, access, links] of [
-        [{ accountToken: "" }, null, null, null, ["account"]],
+        [{ accountToken: "" }, null, null, null, []],
         [{}, null, null, null, []],
         [{ overlayEnabled: true }, { ok: false, reason: "unauthorized" }, null, null, []],
         [{ overlayEnabled: true }, { ok: true, label: "GM", allowed: false }, null, null, ["overlay"]],
         [{ overlayEnabled: true, creaturesEnabled: true }, { ok: true, label: "GM", allowed: true }, null,
           { allowed: false, entitled: false, reason: "tierRequired" }, ["creatures"]],
-        [{ creaturesEnabled: true }, null, null, { allowed: false, entitled: true, reason: "devicePermissionRequired" }, []],
-        [{ atlasEnabled: true }, null, { ok: true, label: "World", allowed: false }, null, ["atlas"]],
+        [{ atlasEnabled: true, atlasWorldId: "world-1" }, { ok: true, label: "GM", allowed: true },
+          { ok: true, worlds: [{ id: "world-1", title: "World", canSync: false }] }, null, ["atlas"]],
+        [{ atlasEnabled: true, atlasWorldId: "world-1" }, { ok: true, label: "GM", allowed: true },
+          { ok: true, worlds: [{ id: "world-1", title: "World", canSync: true }] }, null, []],
       ]) {
         game.settings = fixtureSettings(values);
         creatureClient.access = access;
@@ -251,9 +239,12 @@ test("a subscription link appears only where a subscription is missing: no accou
         assert(!html.includes("fa-gem")); assert(!html.includes("(Premium)"));
       }
       // The links follow the saved site address, not the default one.
-      game.settings = fixtureSettings({ accountToken: "", accountOrigin: "http://localhost:3000" });
-      const local = render(await new ConnectionPanel()._prepareContext());
-      assert(local.includes('<a href="http://localhost:3000/abonnements" target="_blank" rel="noopener noreferrer" data-jdr-subscriptions="account">'));
+      game.settings = fixtureSettings({ accountOrigin: "http://localhost:3000", atlasEnabled: true, atlasWorldId: "world-1" });
+      const localPanel = new ConnectionPanel();
+      settle(localPanel, "account", { ok: true, label: "GM", allowed: true });
+      settle(localPanel, "atlas", { ok: true, worlds: [{ id: "world-1", title: "World", canSync: false }] });
+      const local = render(await localPanel._prepareContext());
+      assert(local.includes('<a href="http://localhost:3000/abonnements" target="_blank" rel="noopener noreferrer" data-jdr-subscriptions="atlas">'));
     });
   } finally { creatureClient.access = savedAccess; game.settings = savedSettings; leaveWorld(); }
 });
@@ -283,15 +274,19 @@ test("the panel serializes operations and closing aborts a pending flow without 
 
 test("a cancelled challenge is removed and another attempt is allowed", async () => {
   const panel = new ConnectionPanel();
-  const pending = panel._run("account", async signal => {
-    panel._challenge = { userCode: "fixture-code", verificationUrl: "https://www.jdr.ninja/vtt-overlay/lier" };
-    return new Promise(resolve => signal.addEventListener("abort", () => resolve({ ok: false, reason: "cancelled" }), { once: true }));
-  }, { attempt: true, pairing: { creatures: false } });
+  const challenge = { userCode: "fixture-code", verificationUrl: "https://www.jdr.ninja/vtt-overlay/lier" };
+  panel._connections.pairAccount = async options => {
+    await options.onChallenge(challenge);
+    return new Promise(resolve => options.signal.addEventListener("abort", () => resolve({ ok: false, reason: "cancelled" }), { once: true }));
+  };
+  const pending = panel._pair();
   await flush();
   assert.equal((await panel._prepareContext()).account.state, "pairing");
+  // The code is the shared component's: the window renders what the flow holds.
+  assert.deepEqual((await panel._prepareContext()).pairing.challenge, challenge);
   panel._cancel();
   await pending;
-  assert.equal(panel._challenge, null);
+  assert.equal(panel._flow.challenge, null);
   assert.equal(panel._operation, null);
   assert.equal(panel._pairing, null);
   await panel._run("account", async () => ({ ok: true, label: "Another account", allowed: true }));
@@ -300,6 +295,7 @@ test("a cancelled challenge is removed and another attempt is allowed", async ()
 
 test("the real template renders every locale, keeps creatures and Atlas from players, and escapes server-provided labels", async () => {
   const source = await readFile(new URL("../templates/connections.hbs", import.meta.url), "utf8");
+  const partial = await readFile(new URL("../templates/pairing.hbs", import.meta.url), "utf8");
   const previousGM = game.user.isGM;
   try {
     for (const locale of ["fr", "en", "es", "de", "it"]) {
@@ -307,6 +303,8 @@ test("the real template renders every locale, keeps creatures and Atlas from pla
       game.i18n = { localize: key => copy[key] ?? key, format: (key, values) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, value), copy[key] ?? key) };
       const renderer = Handlebars.create();
       renderer.registerHelper("localize", key => copy[key] ?? key);
+      renderer.registerPartial(PAIRING_TEMPLATE, partial);
+      renderer.registerPartial(MENU_TEMPLATE, await readFile(new URL("../templates/menu.hbs", import.meta.url), "utf8"));
       const render = renderer.compile(source);
       game.user.isGM = true;
       const panel = new ConnectionPanel();
@@ -314,14 +312,15 @@ test("the real template renders every locale, keeps creatures and Atlas from pla
       const context = await panel._prepareContext();
       context.features.find(feature => feature.id === "atlas").summary = '<img src=y onerror="fixture()">';
       context.busy = true;
-      context.challenge = { userCode: "ABCD-EFGH", verificationUrl: "https://www.jdr.ninja/vtt-overlay/lier?code=ABCD-EFGH" };
+      context.pairing = { active: true, error: "", instruction: copy["JDRNINJA.pairing.instruction"],
+        challenge: { userCode: "ABCD-EFGH", verificationUrl: "https://www.jdr.ninja/vtt-overlay/lier?code=ABCD-EFGH" } };
       const html = render(context);
       assert(!html.includes("JDRNINJA."), `${locale}: unresolved locale key`);
       assert(!html.includes("<img"));
       assert(html.includes("&lt;img src&#x3D;x") && html.includes("&lt;img src&#x3D;y"));
       assert(!html.includes("fixture-secret"));
-      assert.equal(count(html, /name="atlasToken"/g), 1);
-      // One site address for the account and Atlas, and no field of its own for Atlas.
+      // No Atlas credential at all: no token field, one site address for the whole module.
+      assert(!html.includes('name="atlasToken"'));
       assert.equal(count(html, /name="accountOrigin"/g), 1);
       assert.equal(count(html, /type="url"/g), 1);
       assert(!html.includes('name="atlasOrigin"'));
@@ -332,7 +331,7 @@ test("the real template renders every locale, keeps creatures and Atlas from pla
       assert(html.includes("ABCD-EFGH"));
       game.user.isGM = false;
       const player = render(await new ConnectionPanel()._prepareContext());
-      for (const hook of ['name="atlasToken"', 'name="atlasEnabled"', 'name="creaturesEnabled"', 'data-action="pairCreatures"', "data-atlas-origin"]) {
+      for (const hook of ['name="atlasEnabled"', 'name="creaturesEnabled"']) {
         assert(!player.includes(hook), `${locale}: ${hook}`);
       }
       assert.equal(count(player, /name="accountOrigin"/g), 1, locale);
@@ -387,7 +386,7 @@ test("the account banner maps each state to one pill, its message and only the a
   assert.deepEqual([...row(checking), checking.pill.icon], ["checking", "info", "JDRNINJA.panel.state.checking", ["disconnectAccount.jn-danger"], "", "fa-spinner fa-spin"]);
   const verified = accountState({ configured: true, result: { ok: true, label: "Demo GM", allowed: false } });
   assert.deepEqual([...row(verified), verified.label, verified.intro, verified.link],
-    ["verified", "success", "JDRNINJA.status.connected", ["pair", "disconnectAccount.jn-danger"], "", "Demo GM", "", null]);
+    ["verified", "success", "JDRNINJA.panel.state.active", ["pair", "disconnectAccount.jn-danger"], "", "Demo GM", "", null]);
   assert.equal(verified.actions[0].label, "JDRNINJA.account.change");
   for (const reason of ["network", "server", "rateLimited", "invalidClientHeader"]) {
     const state = accountState({ configured: true, result: { ok: false, reason } });
@@ -402,7 +401,9 @@ test("the account banner maps each state to one pill, its message and only the a
   assert.deepEqual(row(accountState({ configured: true })), ["unchecked", "warning", "JDRNINJA.status.saved", ["checkAccount", "disconnectAccount.jn-danger"], ""]);
   // A failed pairing keeps the state of the saved credential and adds its own message.
   assert.deepEqual(row(accountState({ configured: true, result: { ok: true, label: "Demo GM" }, error: "Denied" })),
-    ["verified", "success", "JDRNINJA.status.connected", ["pair", "disconnectAccount.jn-danger"], "Denied"]);
+    ["verified", "success", "JDRNINJA.panel.state.active", ["pair", "disconnectAccount.jn-danger"], "Denied"]);
+  // An outdated module has its own sentence, not an « error » key of its own.
+  assert.equal(accountState({ configured: true, result: { ok: false, reason: "moduleOutdated" } }).error, "JDRNINJA.status.moduleOutdated");
   assert.equal(accountStatus({ configured: true, result: { ok: true }, checking: true }), "checking");
   assert.equal(accountStatus({ configured: true, result: { ok: false, reason: "unconfigured" } }), "unchecked");
 });
@@ -427,7 +428,7 @@ test("the overlay row needs the account, then its subscription, and says which s
   }
 });
 
-test("the creatures row puts the system first, offers the device permission only when it is missing, and no button once available", () => {
+test("the creatures row puts the system first, asks for no second permission, and has no button and no step once active", () => {
   keysAsText();
   const compatible = { compatible: true, code: "compatible", label: "compatible" };
   const state = options => creatureState({ compatibility: compatible, ...options });
@@ -441,14 +442,9 @@ test("the creatures row puts the system first, offers the device permission only
   assert.deepEqual(row(state({ restriction: "connectionRequired" })),
     ["accountRequired", "warning", "JDRNINJA.panel.state.accountRequired", "JDRNINJA.panel.step.connectAccount", null, null]);
   assert.deepEqual(row(state({ checking: true })), ["checking", "info", "JDRNINJA.panel.state.checking", null, null, null]);
+  // One word for « it works »: the same pill as every other feature, and nothing to add under it.
   const available = state({ access: { allowed: true, entitled: true } });
-  assert.deepEqual([...row(available), available.step.level], ["available", "success", "JDRNINJA.creatures.status.available", "JDRNINJA.panel.step.creaturesAvailable", null, null, "info"]);
-  for (const permission of [state({ access: { allowed: false, entitled: true, reason: "devicePermissionRequired" } }),
-    state({ result: { ok: false, reason: "devicePermissionRequired" } })]) {
-    assert.deepEqual(row(permission), ["devicePermissionRequired", "warning", "JDRNINJA.panel.state.permissionRequired",
-      "JDRNINJA.panel.step.devicePermission", "pairCreatures", null]);
-    assert.equal(permission.step.action.label, "JDRNINJA.creatures.authorize");
-  }
+  assert.deepEqual(row(available), ["available", "success", "JDRNINJA.panel.state.active", null, null, null]);
   assert.deepEqual(row(state({ access: { allowed: false, entitled: false, reason: "tierRequired" } })),
     ["tierRequired", "warning", "JDRNINJA.panel.state.subscriptionRequired", "JDRNINJA.creatures.error.tierRequired", null, "creatures"]);
   for (const reason of ["unauthorized", "wrongDeviceKind"]) {
@@ -462,42 +458,51 @@ test("the creatures row puts the system first, offers the device permission only
   }
   // A grant wins over an older failure of this window.
   assert.equal(state({ access: { allowed: true }, result: { ok: false, reason: "network" } }).state, "available");
-  // The device permission is the only state that asks for a new authorization.
+  // No state asks for a new authorization any more: one approval grants the generators with everything else.
   const every = [other, version, state({ restriction: "disabled" }), state({ restriction: "connectionRequired" }), state({ checking: true }), available,
     state({ access: { allowed: false, reason: "tierRequired" } }), state({ result: { ok: false, reason: "unauthorized" } }), state({}),
-    state({ result: { ok: false, reason: "network" } }), state({ access: { allowed: false, reason: "devicePermissionRequired" } })];
-  assert.deepEqual(every.filter(value => value.step?.action?.name === "pairCreatures").map(value => value.state), ["devicePermissionRequired"]);
+    state({ result: { ok: false, reason: "network" } })];
+  assert.deepEqual(every.filter(value => value.step?.action?.name === "pairCreatures"), []);
+  assert.deepEqual(every.filter(value => /permission/i.test(value.pill.label) || /devicePermission/.test(value.step?.text ?? "")), []);
 });
 
-test("the Atlas row asks for its token in the row, reports the world once verified, and offers a new check only after a failure", () => {
+test("the Atlas row follows the account, then the worlds the account owns, and offers a new check only after a failure", () => {
   keysAsText();
-  const row = value => [value.state, value.pill.level, value.pill.label, value.step?.text ?? null, value.step?.field === true, value.step?.action?.name ?? null, value.label];
-  assert.deepEqual(row(atlasState({ enabled: true, notice: "Legacy module", configured: true })), ["unavailable", "error", "JDRNINJA.panel.state.unavailable", "Legacy module", false, null, ""]);
-  assert.deepEqual(row(atlasState({ enabled: false, configured: true })), ["disabled", "neutral", "JDRNINJA.panel.state.disabled", null, false, null, ""]);
-  assert.deepEqual(row(atlasState({ enabled: true, configured: true, checking: true })), ["checking", "info", "JDRNINJA.panel.state.checking", null, false, null, ""]);
-  assert.deepEqual(row(atlasState({ enabled: true, configured: false })), ["tokenRequired", "warning", "JDRNINJA.panel.state.tokenRequired", "", true, null, ""]);
-  assert.deepEqual(row(atlasState({ enabled: true, configured: true, result: { ok: true, label: "Sunken Crown", allowed: true } })),
-    ["connected", "success", "JDRNINJA.status.connected", null, false, null, "Sunken Crown"]);
-  const limited = atlasState({ enabled: true, configured: true, result: { ok: true, label: "Sunken Crown", allowed: false } });
+  const row = value => [value.state, value.pill.level, value.pill.label, value.step?.text ?? null, value.step?.action?.name ?? null, value.label];
+  const world = (canSync = true) => ({ ok: true, worlds: [{ id: "world-1", title: "Sunken Crown", canSync }, { id: "world-2", title: "Other", canSync: true }] });
+  const atlas = options => atlasState({ enabled: true, account: "verified", worldId: "world-1", ...options });
+  assert.deepEqual(row(atlasState({ enabled: true, notice: "Legacy module", account: "verified" })), ["unavailable", "error", "JDRNINJA.panel.state.unavailable", "Legacy module", null, ""]);
+  assert.deepEqual(row(atlasState({ enabled: false, account: "verified" })), ["disabled", "neutral", "JDRNINJA.panel.state.disabled", null, null, ""]);
+  // The account comes first, and says what it needs.
+  assert.deepEqual(row(atlasState({ enabled: true, account: "none" })), ["accountRequired", "warning", "JDRNINJA.panel.state.accountRequired", "JDRNINJA.panel.step.connectAccount", null, ""]);
+  assert.deepEqual(row(atlasState({ enabled: true, account: "reconnect" })), ["attention", "warning", "JDRNINJA.panel.state.attention", "JDRNINJA.panel.step.reconnectAccount", null, ""]);
+  assert.deepEqual(row(atlasState({ enabled: true, account: "unchecked" })), ["attention", "warning", "JDRNINJA.panel.state.attention", "JDRNINJA.panel.step.checkAccount", null, ""]);
+  assert.deepEqual(row(atlasState({ enabled: true, account: "checking" })), ["checking", "info", "JDRNINJA.panel.state.checking", null, null, ""]);
+  assert.deepEqual(row(atlas({ checking: true })), ["checking", "info", "JDRNINJA.panel.state.checking", null, null, ""]);
+  // Then the worlds: none owned, none chosen, a chosen one that is not the account's, one the plan does not allow, or active.
+  assert.deepEqual(row(atlas({ result: { ok: true, worlds: [] } })), ["actionRequired", "warning", "JDRNINJA.panel.state.attention", "JDRNINJA.sync.noWorld", null, ""]);
+  assert.deepEqual(row(atlas({ worldId: "", result: world() })), ["actionRequired", "warning", "JDRNINJA.panel.state.attention", "JDRNINJA.sync.header.pickWorld", null, ""]);
+  assert.deepEqual(row(atlas({ worldId: "gone", result: world() })), ["actionRequired", "warning", "JDRNINJA.panel.state.attention", "JDRNINJA.sync.blocked.notOwner", null, ""]);
+  const limited = atlas({ result: world(false) });
   assert.deepEqual([...row(limited), limited.step.link.kind],
-    ["subscriptionRequired", "warning", "JDRNINJA.panel.state.subscriptionRequired", "JDRNINJA.atlas.limited", false, null, "Sunken Crown", "atlas"]);
-  const rejected = atlasState({ enabled: true, configured: true, result: { ok: false, reason: "unauthorized" } });
-  assert.deepEqual([...row(rejected), rejected.step.role], ["rejected", "error", "JDRNINJA.panel.state.error", "JDRNINJA.error.unauthorized", true, null, "", "alert"]);
-  const failed = atlasState({ enabled: true, configured: true, result: { ok: false, reason: "network" } });
-  assert.deepEqual([...row(failed), failed.step.action.label], ["failed", "error", "JDRNINJA.panel.state.error", "JDRNINJA.error.network", false, "checkAtlas", "", "JDRNINJA.button.retry"]);
-  assert.deepEqual(row(atlasState({ enabled: true, configured: true })), ["unchecked", "warning", "JDRNINJA.status.saved", "", false, "checkAtlas", ""]);
-  // A pasted token that failed keeps the field and says why.
-  const refused = atlasState({ enabled: true, configured: false, error: "Refused" });
-  assert.deepEqual([refused.state, refused.step.level, refused.step.role, refused.step.text, refused.step.field], ["tokenRequired", "error", "alert", "Refused", true]);
-  const kept = atlasState({ enabled: true, configured: true, result: { ok: true, label: "Sunken Crown", allowed: true }, error: "Refused" });
-  assert.deepEqual([kept.state, kept.step.text, kept.label], ["connected", "Refused", "Sunken Crown"]);
+    ["subscriptionRequired", "warning", "JDRNINJA.panel.state.subscriptionRequired", "JDRNINJA.sync.blocked.subscription", null, "", "atlas"]);
+  assert.deepEqual(row(atlas({ result: world() })), ["active", "success", "JDRNINJA.panel.state.active", null, null, "Sunken Crown"]);
+  // A refused token needs the account again; any other failure can be retried.
+  assert.deepEqual(row(atlas({ result: { ok: false, reason: "unauthorized" } })), ["attention", "warning", "JDRNINJA.panel.state.attention", "JDRNINJA.panel.step.reconnectAccount", null, ""]);
+  const failed = atlas({ result: { ok: false, reason: "network" } });
+  assert.deepEqual([...row(failed), failed.step.role, failed.step.action.label], ["failed", "error", "JDRNINJA.panel.state.error", "JDRNINJA.error.network", "checkAtlas", "", "alert", "JDRNINJA.button.retry"]);
+  assert.equal(atlas({ result: { ok: false, reason: "moduleOutdated" } }).step.text, "JDRNINJA.status.moduleOutdated");
+  assert.deepEqual(row(atlas({})), ["unchecked", "warning", "JDRNINJA.status.saved", "", "checkAtlas", ""]);
+  // A failed attempt of the window says why without changing the state of the row.
+  const kept = atlas({ result: world(), error: "Refused" });
+  assert.deepEqual([kept.state, kept.step.text, kept.label], ["active", "Refused", "Sunken Crown"]);
 });
 
 test("the Stream Deck row carries the pill of the bridge state and asks for the companion key only when it is missing", async () => {
   keysAsText();
   const saved = streamDeckBridge.state;
   try {
-    for (const [state, level] of [["ready", "success"], ["connecting", "warning"], ["disabled", "neutral"], ["disconnected", "error"], ["unconfigured", "error"]]) {
+    for (const [state, level] of [["ready", "success"], ["connecting", "warning"], ["disabled", "neutral"], ["disconnected", "error"], ["unconfigured", "warning"]]) {
       streamDeckBridge.state = state;
       const row = (await new ConnectionPanel()._prepareContext()).features[0];
       assert.equal(row.id, "stream-deck");
@@ -516,7 +521,7 @@ test("the Stream Deck pill follows the bridge without a new render, and closing 
     querySelector(selector) { return selector === "[data-pill-icon]" ? this.icon : this.text; } };
   const panel = new ConnectionPanel();
   panel.rendered = true;
-  panel.element = { querySelector: selector => selector === "[data-stream-deck-status]" ? pill : null };
+  panel.element = { querySelector: selector => selector === "[data-stream-deck-status]" ? pill : null, ...noEvents };
   const saved = streamDeckBridge.state;
   try {
     // A second render never adds a second subscription.
@@ -535,32 +540,63 @@ test("the Stream Deck pill follows the bridge without a new render, and closing 
   } finally { await panel.close(); streamDeckBridge.state = saved; streamDeckBridge.error = ""; }
 });
 
-test("Connections shows each connection once: the account in its banner, then one row per feature", async () => {
+/** A window for a signed-in GM whose every feature works: the resting state of the first mock (C1). */
+const workingWindow = async ({ values = {}, account = { ok: true, label: "Miguel", allowed: true }, atlas = true, todo = 0 } = {}) => {
+  game.settings = fixtureSettings({ streamDeckEnabled: true, overlayEnabled: true, creaturesEnabled: true, atlasEnabled: true, atlasWorldId: "world-1", ...values });
+  creatureClient.access = { allowed: true, entitled: true };
+  streamDeckBridge.state = "ready";
+  const panel = new ConnectionPanel();
+  if (account) settle(panel, "account", account);
+  if (atlas) settle(panel, "atlas", { ok: true, worlds: [{ id: "world-1", title: "Althar", canSync: true }] });
+  ConnectionPanel.atlasTodoCount = () => todo;
+  return panel;
+};
+/** Runs a mock's test in a GM world, restoring everything it changed. */
+const inWorld = async (callback) => {
+  const savedSettings = game.settings, savedAccess = creatureClient.access, savedBridge = streamDeckBridge.state, savedGM = game.user.isGM;
+  const savedTodo = ConnectionPanel.atlasTodoCount;
+  compatibleWorld();
+  game.user.isGM = true;
+  try { return await callback(); }
+  finally {
+    game.settings = savedSettings; creatureClient.access = savedAccess; streamDeckBridge.state = savedBridge; game.user.isGM = savedGM;
+    ConnectionPanel.atlasTodoCount = savedTodo; leaveWorld(); keysAsText();
+  }
+};
+/** The language of a locale installed as the interface's, with the placeholders of `format` filled in. */
+const installLocale = copy => {
+  game.i18n = { localize: key => copy[key] ?? key,
+    format: (key, values) => Object.entries(values).reduce((sentence, [name, value]) => sentence.replace(`{${name}}`, value), copy[key] ?? key) };
+};
+const textOf = html => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+
+test("Connections shows each connection once: the account on one line with no card, then one row per feature (C1)", async () => {
   keysAsText();
-  const previousGM = game.user.isGM, savedSettings = game.settings;
-  try {
+  await inWorld(async () => {
     for (const language of ["en", "fr"]) await withTemplate(language, async (render, copy) => {
-      game.user.isGM = true;
-      const html = render(await new ConnectionPanel()._prepareContext());
-      assert.equal(count(html, /class="jn-card /g), 1, language);
-      assert(html.includes('<section class="jn-card jn-banner" role="group" aria-labelledby="jdr-ninja-account-name"'));
+      const html = render(await (await workingWindow())._prepareContext());
+      // No card and no box: the account is a section with a rule under it, the rows are a list with a rule between them.
+      assert(!html.includes("jn-card") && !html.includes("<fieldset") && !html.includes("<legend") && !html.includes('class="badge'), language);
+      assert(html.includes('<section class="jn-banner jn-account" role="group" aria-labelledby="jdr-ninja-account-name" data-state="verified">'));
+      assert(html.includes('<h3 id="jdr-ninja-account-name" data-connection-label="account">Miguel</h3>'));
+      assert(html.includes('<ul class="jn-rows jn-features">'));
       assert.deepEqual([...html.matchAll(/data-feature="([\w-]+)"/g)].map(match => match[1]), ["stream-deck", "overlay", "creatures", "atlas"]);
       for (const service of ["stream-deck", "overlay", "creatures", "atlas"]) {
         assert(html.includes(`<h4 id="jdr-ninja-service-${service}">`), service);
         assert(html.includes(`role="group" aria-labelledby="jdr-ninja-service-${service}"`), service);
       }
-      // The duplicated account and Atlas sections, the intro and the shortcuts left the window.
-      assert(!html.includes("jn-status") && !html.includes("jn-services"));
-      // Their copy was deleted from every locale: no key may render, and none may come back as an unused string.
+      // The section titles, the duplicated blocks, the shortcuts and the information icon left the window.
+      assert(!html.includes("jn-status") && !html.includes("jn-services") && !html.includes("jn-section__title") && !html.includes("jn-info"));
       for (const key of ["panel.intro", "account.hint", "atlas.hint", "panel.enableBrowser", "panel.enableWorld", "creatures.permissionHint",
         "account.disconnect", "account.limited", "atlas.heading"]) {
         assert(!html.includes(`JDRNINJA.${key}`) && !(`JDRNINJA.${key}` in copy), key);
       }
-      // These belong to the confirmations: their text is not shown in the window.
-      for (const key of ["account.disconnectHint", "atlas.disconnectHint"]) {
-        assert(!html.includes(Handlebars.escapeExpression(copy[`JDRNINJA.${key}`])) && !html.includes(`JDRNINJA.${key}`), key);
+      // The words the window no longer reads are not rendered, whatever the language still holds.
+      for (const key of ["panel.features", "field.serverHint", "account.deviceName", "account.manualHint", "streamDeck.enableHint", "account.needed",
+        "panel.step.creaturesAvailable", "pairing.creatures"]) {
+        assert(!html.includes(Handlebars.escapeExpression(copy[`JDRNINJA.${key}`] ?? "\u0000")), key);
       }
-      for (const action of ["openVariables", "openMacroArguments", "openMonster", "openNpc"]) {
+      for (const action of ["manageAccount", "saveAtlas", "pairCreatures"]) {
         assert(!html.includes(`data-action="${action}"`), action);
         assert.equal(ConnectionPanel.DEFAULT_OPTIONS.actions[action], undefined, action);
       }
@@ -568,39 +604,258 @@ test("Connections shows each connection once: the account in its banner, then on
       const player = render(await new ConnectionPanel()._prepareContext());
       assert.deepEqual([...player.matchAll(/data-feature="([\w-]+)"/g)].map(match => match[1]), ["stream-deck", "overlay"]);
       game.user.isGM = true;
-      // A pill is never colour alone: it holds an icon and a text.
+      // A pill is never colour alone: it holds an icon and a text. One pill for the account and one per feature.
       assert.equal(count(html, /class="jn-pill /g), 5);
-      for (const pill of html.matchAll(/<span class="jn-pill [^>]*>(.*?)<\/span>/g)) {
+      for (const pill of html.matchAll(/<span class="jn-pill [^>]*>(.*?)<\/span>(?!<\/span>)/g)) {
         assert(/<i class="fa-solid [\w -]+" aria-hidden="true"/.test(pill[1]), pill[0]);
         assert(/[^<>\s]/.test(pill[1].replace(/<[^>]*>/g, "")), pill[0]);
       }
-      // Only the Stream Deck switch keeps its information icon: it carries the security note.
-      const hints = [...html.matchAll(/<i class="fa-solid fa-circle-info jn-info"[^>]*>/g)].map(match => match[0]);
-      assert.equal(hints.length, 1);
-      assert(/tabindex="0"/.test(hints[0]) && /role="img"/.test(hints[0]) && hints[0].includes('aria-label="JDRNINJA.streamDeck.enableHint" data-tooltip="JDRNINJA.streamDeck.enableHint"'));
-      // Every field has its label, and every switch is named « Enable » plus its feature.
+      // Every field has its label, and every switch is a switch named « Enable » plus its feature, with no word beside it.
       for (const input of html.matchAll(/<input id="([\w-]+)"/g)) assert(html.includes(`for="${input[1]}"`), input[1]);
-      const switches = [...html.matchAll(/<input id="jdr-ninja-([\w-]+)-enabled" name="(\w+)" type="checkbox" aria-labelledby="([^"]+)"/g)];
+      const switches = [...html.matchAll(/<input id="jdr-ninja-([\w-]+)-enabled" name="(\w+)" type="checkbox" role="switch" aria-labelledby="([^"]+)"/g)];
       assert.deepEqual(switches.map(match => match[2]), ["streamDeckEnabled", "overlayEnabled", "creaturesEnabled", "atlasEnabled"]);
       for (const [, id, , labelledBy] of switches) assert.equal(labelledBy, `jdr-ninja-${id}-enabled-label jdr-ninja-service-${id}`);
-      assert.equal(count(html, new RegExp(`>${copy["JDRNINJA.panel.enable"]}</label>`, "g")), 4);
-      // The windows of the features are icon buttons with their name for assistive technology and as a tooltip.
-      for (const action of ["openStreamDeck", "openOverlay", "openAtlas"]) {
-        assert(new RegExp(`<button type="button" class="jn-icon-button jn-open" data-action="${action}" aria-label="[^"]+" data-tooltip="[^"]+"`).test(html), action);
+      assert.equal(count(html, new RegExp(`class="jn-sr-only">${copy["JDRNINJA.panel.enable"]}</label>`, "g")), 4);
+      // The last control of every line opens that feature's window, and it is always the same icon.
+      for (const action of ["openOverlay", "openAtlas"]) {
+        assert(new RegExp(`<button type="button" class="jn-icon-button jn-open" data-action="${action}" aria-label="[^"]+" data-tooltip="[^"]+" ><i class="fa-solid fa-arrow-up-right-from-square"`).test(html), action);
       }
-      // « Configure » is a gear on the Stream Deck and overlay rows; the sliders mean only Variables.
-      for (const [action, icon] of [["openStreamDeck", "fa-gear"], ["openOverlay", "fa-gear"]]) {
-        assert(new RegExp(`data-action="${action}"[^>]*><i class="fa-solid ${icon}"`).test(html), action);
+      // Stream Deck and the generators open a menu from that same icon: three windows for the first, two for the second.
+      assert.equal(count(html, /data-jn-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="[^"]+" data-tooltip="[^"]+" ><i class="fa-solid fa-arrow-up-right-from-square"/g), 2);
+      assert.equal(count(html, /fa-arrow-up-right-from-square/g), 4);
+      for (const action of ["openStreamDeck", "openVariables", "openMacroArguments", "openMonster", "openNpc"]) {
+        assert(html.includes(`role="menuitem" class="jn-menu-item" data-action="${action}"`), action);
       }
-      assert(!html.includes("fa-sliders"));
-      assert(html.includes('<summary><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i>'));
-      assert(html.includes('<i class="fa-solid fa-user-ninja" aria-hidden="true"></i>', html.indexOf("<details")));
-      assert(!html.includes('<i class="fa-solid fa-user"'));
+      // No settings or refresh icon on a line: the sliders are the Variables entry of the Stream Deck menu, nowhere else.
+      assert(!html.includes("fa-gear") && !html.includes("fa-arrows-rotate"));
+      assert.equal(count(html, /fa-sliders/g), 1);
     });
-  } finally { game.user.isGM = previousGM; game.settings = savedSettings; }
+  });
 });
 
-test("Connections has one primary action at most, and its disconnections use the error colour", async () => {
+test("the last control of a line names the window it opens; Stream Deck and the generators open a menu (C1 notes 3 to 5)", async () => {
+  await inWorld(async () => {
+    const copy = JSON.parse(await readFile(new URL("../lang/fr.json", import.meta.url), "utf8"));
+    installLocale(copy);
+    const context = await (await workingWindow())._prepareContext();
+    const byId = Object.fromEntries(context.features.map(feature => [feature.id, feature]));
+    // Stream Deck: its window, then the variables and the compatible macros, which have no settings line of their own.
+    assert.equal(byId["stream-deck"].open, undefined);
+    assert.equal(byId["stream-deck"].openMenu.label, "Ouvrir Stream Deck");
+    assert.equal(byId["stream-deck"].openMenu.disabled, false, "the menu does not wait for the local connection to be switched on");
+    assert.deepEqual(byId["stream-deck"].openMenu.items.map(item => [item.action, item.label, item.icon]),
+      [["openStreamDeck", "Stream Deck", "fa-table-cells"], ["openVariables", copy["JDRNINJA.streamDeck.openVariables"], "fa-sliders"],
+        ["openMacroArguments", copy["JDRNINJA.streamDeck.openMacros"], "fa-code"]]);
+    const openedTools = [], [variables, macros] = [VariablePanel.open, MacroArgumentsPanel.open];
+    VariablePanel.open = () => openedTools.push("variables"); MacroArgumentsPanel.open = () => openedTools.push("macros");
+    try {
+      const actions = ConnectionPanel.DEFAULT_OPTIONS.actions, window = await workingWindow();
+      actions.openVariables.call(window); actions.openMacroArguments.call(window);
+    } finally { VariablePanel.open = variables; MacroArgumentsPanel.open = macros; }
+    assert.deepEqual(openedTools, ["variables", "macros"]);
+    assert.equal(byId.overlay.open.label, "Ouvrir Overlay VTT");
+    assert.equal(byId.atlas.open.label, "Ouvrir Synchronisation Atlas");
+    assert.equal(byId.creatures.open, undefined);
+    assert.equal(byId.creatures.openMenu.label, "Ouvrir Générateurs D&D");
+    assert.deepEqual(byId.creatures.openMenu.items.map(item => [item.action, item.label]), [["openMonster", "Monstres D&D"], ["openNpc", "PNJ D&D"]]);
+    // The two entries are actions of the window, and they open the two generator windows.
+    const opened = [];
+    const [monster, npc] = [MonsterGeneratorPanel.open, NpcGeneratorPanel.open];
+    MonsterGeneratorPanel.open = () => opened.push("monster"); NpcGeneratorPanel.open = () => opened.push("npc");
+    try {
+      ConnectionPanel.DEFAULT_OPTIONS.actions.openMonster.call(new ConnectionPanel());
+      ConnectionPanel.DEFAULT_OPTIONS.actions.openNpc.call(new ConnectionPanel());
+    } finally { MonsterGeneratorPanel.open = monster; NpcGeneratorPanel.open = npc; }
+    assert.deepEqual(opened, ["monster", "npc"]);
+    // « Les générateurs sont dans l'onglet Acteurs » is gone, and the generators' menu has nothing to open while they are off.
+    assert(!JSON.stringify(context).includes(copy["JDRNINJA.panel.step.creaturesAvailable"]));
+    for (const values of [{ creaturesEnabled: false }]) {
+      const off = (await (await workingWindow({ values }))._prepareContext()).features.find(feature => feature.id === "creatures");
+      assert.equal(off.state, "disabled"); assert.equal(off.openMenu.disabled, true);
+    }
+    const noAccount = (await (await workingWindow({ account: null, values: { accountToken: "" } }))._prepareContext()).features.find(feature => feature.id === "creatures");
+    assert.equal(noAccount.state, "accountRequired"); assert.equal(noAccount.openMenu.disabled, true);
+    assert.equal(context.features.find(feature => feature.id === "creatures").openMenu.disabled, false);
+  });
+});
+
+test("the account line: the working state is « Actif », and changing account and disconnecting are in its quiet menu (C1 notes 1 and 2)", async () => {
+  await inWorld(async () => {
+    const copy = JSON.parse(await readFile(new URL("../lang/fr.json", import.meta.url), "utf8"));
+    installLocale(copy);
+    await withTemplate("fr", async render => {
+      installLocale(copy);
+      const html = render(await (await workingWindow())._prepareContext());
+      const text = textOf(html);
+      assert(text.includes("Miguel Compte JDR Ninja · ce navigateur Actif"), text.slice(0, 200));
+      // The five lines of the resting state all say « Actif »; nothing says Prêt, Disponible or Connecté.
+      assert.equal(count(html, />Actif<\/span>/g), 5);
+      for (const word of ["Prêt", "Disponible", "Connecté", "Compte requis"]) assert(!text.includes(word), word);
+      assert(text.includes("Monde : Althar · tous les MJ de ce monde"));
+      // The menu of the account holds the two entries; the disconnection is quiet (no error colour at rest) and nothing else is loud.
+      const menu = html.match(/<div class="jn-menu-wrap" data-jn-menu>.*?<\/ul>/s)[0];
+      assert(menu.includes('data-action="pair"') && menu.includes("Changer de compte"));
+      assert(menu.includes('class="jn-menu-item jn-quiet" data-action="disconnectAccount"'));
+      assert(!html.includes("jn-danger") && !html.includes('class="bright"'));
+      assert.equal(count(html, /data-action="disconnectAccount"/g), 1);
+      // The menu's button is named for assistive technology.
+      assert(/data-jn-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="Autres actions"/.test(html));
+    });
+  });
+});
+
+test("without an account: the sentence, then the one primary button, then the code once the site waits (C2)", async () => {
+  await inWorld(async () => {
+    const copy = JSON.parse(await readFile(new URL("../lang/fr.json", import.meta.url), "utf8"));
+    await withTemplate("fr", async render => {
+      installLocale(copy);
+      const panel = await workingWindow({ account: null, atlas: false, values: { accountToken: "", atlasEnabled: false, creaturesEnabled: false, streamDeckEnabled: false } });
+      creatureClient.access = null;
+      streamDeckBridge.state = "disabled";
+      const context = await panel._prepareContext();
+      const html = render(context);
+      assert.equal(context.account.state, "none");
+      assert(html.includes("<h3 id=\"jdr-ninja-account-name\" data-connection-label=\"account\">Compte JDR Ninja</h3>"));
+      assert(textOf(html).includes("Compte requis"));
+      assert(html.includes(Handlebars.escapeExpression(copy["JDRNINJA.connections.oneAccount"])));
+      assert(!html.includes(Handlebars.escapeExpression(copy["JDRNINJA.account.needed"])));
+      // The one primary button of the window is connecting; there is no menu, no subscription link and no footer yet.
+      assert.equal(count(html, /class="bright"/g), 1);
+      assert(/<button type="button" class="bright" data-action="pair" ><i class="fa-solid fa-link" aria-hidden="true"><\/i> Connecter mon compte<\/button>/.test(html), html);
+      assert(!html.includes('<div class="jn-menu-wrap" data-jn-menu>') && !html.includes("data-jdr-subscriptions") && !html.includes("jn-footer"));
+      // Rows: Stream Deck needs no account, the overlay does, the generators are off, Atlas keeps its summary and is switched off.
+      const rows = Object.fromEntries(context.features.map(feature => [feature.id, feature]));
+      assert.equal(rows["stream-deck"].state, "disabled"); assert.equal(rows.overlay.state, "accountRequired");
+      assert.equal(rows.creatures.state, "disabled"); assert.equal(rows.atlas.state, "disabled");
+      assert.equal(rows.atlas.summary, copy["JDRNINJA.connections.atlasSummary"]);
+      assert.equal(rows.atlas.open.disabled, false, "the sync window pairs the account and turns Atlas on in place");
+      assert.equal(rows.creatures.openMenu.disabled, true);
+      assert(!JSON.stringify(rows["stream-deck"]).includes("accountRequired"));
+      // The pairing: the code and the link in the shared component, the primary button gone, the one way out in the footer.
+      let release;
+      panel._connections.pairAccount = async options => {
+        await options.onChallenge({ userCode: "KTRW-4829", verificationUrl: "https://www.jdr.ninja/vtt-overlay/lier?code=KTRW-4829" });
+        return new Promise(resolve => { release = resolve; });
+      };
+      const pending = panel._pair();
+      await flush();
+      const pairing = render(await panel._prepareContext());
+      assert(pairing.includes('<strong class="jn-pairing-code">KTRW-4829</strong>') && pairing.includes('data-pairing="code"'));
+      assert(!pairing.includes('class="bright"') && !pairing.includes('data-action="pair"'));
+      assert(pairing.includes('<div class="jn-well">'));
+      // The footer holds only the way out: the waiting line is in the pairing component, once.
+      const footer = pairing.match(/<footer.*<\/footer>/s)[0];
+      assert(footer.includes('data-action="cancel"') && !footer.includes(Handlebars.escapeExpression(copy["JDRNINJA.pairing.waiting"])) && count(pairing, /En attente d(?:'|&#x27;)une réponse/g) === 1, footer);
+      assert.equal(count(footer, /<button/g), 1);
+      assert.equal((await panel._prepareContext()).account.state, "pairing");
+      panel._cancel(); release({ ok: false, reason: "cancelled" }); await pending;
+      // A check that is running (no code to show) says so in the footer.
+      panel._operationKind = "account"; panel._operation = new AbortController();
+      const checking = render(await panel._prepareContext());
+      assert(checking.match(/<footer.*<\/footer>/s)[0].includes(Handlebars.escapeExpression(copy["JDRNINJA.pairing.waiting"])));
+    });
+  });
+});
+
+test("the states of the account no mock draws keep their one next step beside the pill, and the menu keeps the way out (C1, C2)", async () => {
+  await inWorld(async () => {
+    const copy = JSON.parse(await readFile(new URL("../lang/fr.json", import.meta.url), "utf8"));
+    await withTemplate("fr", async render => {
+      installLocale(copy);
+      for (const [account, state, button, label] of [
+        [{ ok: false, reason: "network" }, "retry", "checkAccount", "Réessayer"],
+        [{ ok: false, reason: "unauthorized" }, "reconnect", "pair", "Reconnecter"],
+        [null, "unchecked", "checkAccount", "Vérifier la connexion"],
+      ]) {
+        const panel = await workingWindow({ account, atlas: false });
+        panel._autoCheck = () => {};
+        const html = render(await panel._prepareContext());
+        assert(html.includes(`data-state="${state}"`), state);
+        // One plain button for the next step, never the loud one; the menu still offers changing account and disconnecting.
+        assert(new RegExp(`<button type="button" data-action="${button}" ><i class="fa-solid [\\w-]+" aria-hidden="true"></i> ${label}</button>`).test(html), `${state} ${button}`);
+        assert(!html.includes('class="bright"'));
+        assert(html.includes('data-action="disconnectAccount"'));
+        assert(state === "reconnect" ? count(html, /data-action="pair"/g) === 1 : true, state);
+      }
+    });
+  });
+});
+
+test("a feature that needs attention has one sentence under its line: the key, the subscription, what waits (C3)", async () => {
+  await inWorld(async () => {
+    const copy = JSON.parse(await readFile(new URL("../lang/fr.json", import.meta.url), "utf8"));
+    await withTemplate("fr", async render => {
+      installLocale(copy);
+      const panel = await workingWindow({ todo: 7 });
+      streamDeckBridge.state = "unconfigured";
+      panel._result("account").allowed = false;
+      const context = await panel._prepareContext();
+      const html = render(context);
+      const rows = Object.fromEntries(context.features.map(feature => [feature.id, feature]));
+      assert.deepEqual(["stream-deck", "overlay", "creatures", "atlas"].map(id => rows[id].pill.label),
+        ["Connexion requise", "Abonnement requis", "Actif", "Action requise"]);
+      assert.equal(rows["stream-deck"].step.text, "Ouvrez la configuration pour saisir la clé de jumelage.");
+      assert.equal(rows.overlay.step.text, copy["JDRNINJA.overlay.error.notEntitled"]);
+      assert.deepEqual([rows.overlay.step.link.label, rows.overlay.step.link.kind], ["Consulter les abonnements", "overlay"]);
+      assert.equal(rows.atlas.step.text, "7 éléments à synchroniser.");
+      assert.equal(rows.atlas.state, "actionRequired");
+      assert.equal(rows.creatures.step, null);
+      // At most one step per line, under the line, as a sentence; a subscription limit is not an error.
+      assert.equal(count(html, /class="notice notice-/g), 3);
+      assert.equal(count(html, /notice-error/g), 0);
+      assert.deepEqual([...html.matchAll(/data-jdr-subscriptions="(\w+)"/g)].map(match => match[1]), ["overlay"]);
+      // What waits only shows while Atlas is otherwise active, and nothing waiting says nothing.
+      assert.equal((await (await workingWindow({ todo: 0 }))._prepareContext()).features.at(-1).step, null);
+      assert.equal((await (await workingWindow({ todo: 1 }))._prepareContext()).features.at(-1).step.text, "1 élément à synchroniser.", "one item has its own sentence");
+      const world = await workingWindow({ todo: 3, atlas: false });
+      assert.equal((await world._prepareContext()).features.at(-1).state, "unchecked");
+    });
+  });
+});
+
+test("no Atlas credential is asked for anywhere, and the advanced options are the site address, the browser's name and the account token (C4)", async () => {
+  await inWorld(async () => {
+    const copy = JSON.parse(await readFile(new URL("../lang/fr.json", import.meta.url), "utf8"));
+    await withTemplate("fr", async render => {
+      installLocale(copy);
+      for (const [values, atlas] of [
+        [{ atlasEnabled: true, atlasWorldId: "world-1" }, null],
+        [{ atlasEnabled: true, atlasWorldId: "world-1" }, { ok: false, reason: "unauthorized" }],
+        [{ atlasEnabled: true, atlasWorldId: "world-1" }, { ok: true, worlds: [{ id: "world-1", title: "World", canSync: true }] }],
+        [{ atlasEnabled: false, accountToken: "" }, null],
+      ]) {
+        game.settings = fixtureSettings(values);
+        const panel = new ConnectionPanel();
+        if (atlas) settle(panel, "atlas", atlas);
+        const html = render(await panel._prepareContext()), advanced = html.indexOf("<details");
+        for (const hook of ['name="atlasToken"', 'name="atlasOrigin"', "jdr-ninja-atlas-token", "data-atlas-origin", 'data-action="saveAtlas"',
+          'data-action="manageAtlas"', 'data-action="disconnectAtlas"', "atlas-token"]) assert(!html.includes(hook), `${hook} ${JSON.stringify([values, atlas])}`);
+        // The site address stays in the advanced options even when they are closed: saving and pairing read it.
+        assert(html.indexOf('name="accountOrigin"') > advanced);
+      }
+      game.settings = fixtureSettings({ accountOrigin: "https://www.jdr.ninja" });
+      const html = render(await new ConnectionPanel()._prepareContext());
+      const advanced = html.slice(html.indexOf('<details class="jn-advanced" data-sync="advanced">'));
+      assert(advanced.length > 0 && !/<details[^>]*\bopen\b/.test(html), "the options start folded and keep their state across renders");
+      assert(/<summary>Options avancées<i class="fa-solid fa-chevron-right jn-chevron"/.test(advanced));
+      // Three rows, each a label and its field; no section title, no hint under the fields.
+      assert.deepEqual([...advanced.matchAll(/<label for="([\w-]+)">([^<]+)<\/label>/g)].map(match => [match[1], match[2]]),
+        [["jdr-ninja-account-origin", "Adresse du site"], ["jdr-ninja-device-name", "Nom de ce navigateur"], ["jdr-ninja-account-token", "Jeton de connexion"]]);
+      assert.deepEqual([...advanced.matchAll(/<input id="[\w-]+" name="(\w+)" type="(\w+)"/g)].map(match => [match[1], match[2]]),
+        [["accountOrigin", "url"], ["deviceName", "text"], ["accountToken", "password"]]);
+      assert.equal(count(advanced, /class="jn-row jn-kv"/g), 3);
+      assert(advanced.includes('name="accountToken" type="password" placeholder="Collez un jeton créé sur JDR Ninja"'), "the empty token field says what to paste");
+      assert(/<button type="button" data-action="saveAccount" >Vérifier et enregistrer<\/button>/.test(advanced));
+      assert(!advanced.includes("jn-section") && !advanced.includes('class="hint"') && !advanced.includes("form-group"));
+      // The note says the address is saved with a connected account, and links the site's page of paired browsers.
+      assert(advanced.includes("L&#x27;adresse n&#x27;est enregistrée qu&#x27;avec un compte connecté. · <a href=\"https://www.jdr.ninja/streamer/foundry\" target=\"_blank\" rel=\"noopener noreferrer\">Gérer mes navigateurs sur JDR Ninja</a>"), advanced);
+      assert.equal(count(html, /name="accountOrigin"/g), 1);
+      assert.equal((await new ConnectionPanel()._prepareContext()).manageUrl, "https://www.jdr.ninja/streamer/foundry");
+    });
+  });
+});
+
+test("Connections has one primary action at most, and nothing destructive shows at rest", async () => {
   keysAsText();
   const savedSettings = game.settings, savedAccess = creatureClient.access;
   compatibleWorld();
@@ -608,10 +863,11 @@ test("Connections has one primary action at most, and its disconnections use the
     await withTemplate("en", async render => {
       const states = [];
       for (const [values, account, atlas, access] of [
-        [{ accountToken: "", atlasToken: "" }, null, null, null],
-        [{ accountToken: "", atlasToken: "", atlasEnabled: true, creaturesEnabled: true }, null, null, null],
-        [{ atlasEnabled: true, creaturesEnabled: true, overlayEnabled: true }, { ok: true, label: "GM", allowed: true }, { ok: true, label: "World", allowed: true }, { allowed: true }],
-        [{ atlasEnabled: true, creaturesEnabled: true }, { ok: false, reason: "network" }, { ok: false, reason: "unauthorized" }, { allowed: false, reason: "devicePermissionRequired" }],
+        [{ accountToken: "" }, null, null, null],
+        [{ accountToken: "", atlasEnabled: true, creaturesEnabled: true }, null, null, null],
+        [{ atlasEnabled: true, atlasWorldId: "world-1", creaturesEnabled: true, overlayEnabled: true }, { ok: true, label: "GM", allowed: true },
+          { ok: true, worlds: [{ id: "world-1", title: "World", canSync: true }] }, { allowed: true }],
+        [{ atlasEnabled: true, creaturesEnabled: true }, { ok: false, reason: "network" }, { ok: false, reason: "unauthorized" }, { allowed: false, entitled: false, reason: "tierRequired" }],
       ]) {
         game.settings = fixtureSettings(values);
         creatureClient.access = access;
@@ -621,131 +877,55 @@ test("Connections has one primary action at most, and its disconnections use the
         const html = render(await panel._prepareContext());
         states.push(html);
         assert(count(html, /class="bright"/g) <= 1, JSON.stringify(values));
-        for (const action of ["pair", "checkAccount", "saveAtlas", "checkAtlas", "openOverlay", "openStreamDeck", "openAtlas", "pairCreatures", "checkCreatures", "saveAccount"]) {
-          assert(!new RegExp(`class="[^"]*jn-danger[^"]*" data-action="${action}"`).test(html), action);
-        }
+        // No error colour on any control of the window, and no button but the primary one is as loud as it.
+        assert(!html.includes("jn-danger"), JSON.stringify(values));
       }
       // Without an account the one primary action is connecting it; once a token is saved there is none.
       assert.equal(count(states[0], /class="bright" data-action="pair"/g), 1);
       assert.equal(count(states[2], /class="bright"/g), 0);
-      for (const html of states.slice(2)) {
-        assert(html.includes('class="jn-danger" data-action="disconnectAccount"'));
-        assert(html.includes('class="jn-danger" data-action="disconnectAtlas"'));
-      }
-      // Authorizing on the site appears only while the device permission is missing.
-      assert.deepEqual(states.map(html => html.includes('data-action="pairCreatures"')), [false, false, false, true]);
+      // The account is the one credential: its disconnection is an entry of the menu, quiet and confirmed; Atlas has none of its own.
+      for (const html of states.slice(2)) assert(html.includes('class="jn-menu-item jn-quiet" data-action="disconnectAccount"'));
+      for (const html of states) for (const action of ["disconnectAtlas", "saveAtlas", "manageAtlas", "pairCreatures"]) assert(!html.includes(`data-action="${action}"`), action);
     });
   } finally { game.settings = savedSettings; creatureClient.access = savedAccess; leaveWorld(); }
 });
 
-test("one Atlas token field at most: in the row while no token is saved or the saved one is refused, otherwise in the advanced options", async () => {
+test("the menus are bound by each render once, and closing undoes them", async () => {
   keysAsText();
-  const savedSettings = game.settings;
-  compatibleWorld();
-  try {
-    await withTemplate("en", async render => {
-      for (const [values, atlas, place] of [
-        [{ atlasEnabled: true, atlasToken: "" }, null, "row"],
-        [{ atlasEnabled: true }, { ok: true, label: "World", allowed: true }, "advanced"],
-        [{ atlasEnabled: true }, { ok: false, reason: "unauthorized" }, "row"],
-        [{ atlasEnabled: true }, { ok: false, reason: "network" }, "advanced"],
-        [{ atlasEnabled: false }, null, "advanced"],
-        [{ atlasEnabled: false, atlasToken: "" }, null, "none"],
-      ]) {
-        game.settings = fixtureSettings(values);
-        const panel = new ConnectionPanel();
-        if (atlas) settle(panel, "atlas", atlas);
-        const html = render(await panel._prepareContext()), advanced = html.indexOf("<details");
-        const fields = [...html.matchAll(/name="atlasToken"/g)].map(match => match.index < advanced ? "row" : "advanced");
-        assert.deepEqual(fields, place === "none" ? [] : [place], JSON.stringify([values, atlas]));
-        assert.equal(count(html, /id="jdr-ninja-atlas-token"/g), fields.length);
-        // The site address stays in the advanced options even when they are closed: saving and pairing read it.
-        assert(html.indexOf('name="accountOrigin"') > advanced && !html.includes('name="atlasOrigin"'));
-      }
-    });
-  } finally { game.settings = savedSettings; leaveWorld(); }
+  const added = [], removed = [];
+  const root = { addEventListener: (type, handler) => added.push([type, handler]), removeEventListener: (type, handler) => removed.push([type, handler]),
+    querySelector: () => null };
+  const panel = new ConnectionPanel();
+  panel.rendered = true; panel.element = root;
+  panel._onRender({}, {});
+  assert.deepEqual(added.map(([type]) => type), ["click", "keydown"]);
+  panel._onRender({}, {});
+  assert.equal(added.length, 4); assert.equal(removed.length, 2, "the previous render's listeners go before the next are set");
+  await panel.close();
+  assert.equal(removed.length, 4);
+  assert.deepEqual(removed.slice(2).map(([type]) => type), ["click", "keydown"]);
 });
 
-test("the Connections template keeps the hooks the code and the screenshot tool use, with advanced settings folded away", async () => {
-  keysAsText();
-  const savedSettings = game.settings, savedAccess = creatureClient.access;
-  compatibleWorld();
-  try {
-    await withTemplate("en", async (render, copy) => {
-      game.settings = fixtureSettings({ atlasEnabled: true, creaturesEnabled: true, overlayEnabled: true });
-      creatureClient.access = { allowed: true, entitled: true };
-      const panel = new ConnectionPanel();
-      settle(panel, "account", { ok: true, label: "Demo account", allowed: true });
-      settle(panel, "atlas", { ok: true, label: "Demo world", allowed: true });
-      game.i18n = { localize: key => key, format: (key, values) => `${key} ${values.name}` };
-      const context = await panel._prepareContext();
-      const html = render(context);
-      // The account name is the banner's heading; the Atlas world is in its row's sentence, with the row's state.
-      assert(html.includes('<section class="jn-card jn-banner" role="group" aria-labelledby="jdr-ninja-account-name" data-state="verified">'));
-      assert(html.includes('<h3 id="jdr-ninja-account-name" data-connection-label="account">Demo account</h3>'));
-      assert(/<div class="jn-feature" role="group" aria-labelledby="jdr-ninja-service-atlas" data-feature="atlas" data-state="connected">/.test(html));
-      assert(html.includes("JDRNINJA.panel.summary.atlasWorld Demo world"));
-      assert.deepEqual(context.features.map(feature => feature.state), [context.features[0].state, "active", "available", "connected"]);
-      const advanced = html.indexOf('<details class="jn-advanced" data-sync="advanced">');
-      assert(advanced > 0 && !/<details[^>]*\bopen\b/.test(html), "Advanced options start closed and keep their state across renders");
-      for (const hook of ['name="streamDeckEnabled"', 'name="overlayEnabled"', 'name="creaturesEnabled"', 'name="atlasEnabled"',
-        'data-action="pair"', 'data-action="disconnectAccount"', 'data-action="openAtlas"']) {
-        assert(html.indexOf(hook) > 0 && html.indexOf(hook) < advanced, hook);
-      }
-      // The site address, the device name, the manual token, the token of a connected world and device management are advanced.
-      for (const hook of ['name="deviceName"', 'name="accountToken"', 'name="accountOrigin"', 'name="atlasToken"',
-        'data-action="saveAccount"', 'data-action="saveAtlas"', 'data-action="manageAccount"', 'data-action="manageAtlas"', 'data-action="disconnectAtlas"']) {
-        assert(html.indexOf(hook) > advanced, hook);
-      }
-      // One site address, at the head of the advanced options: before the Account and Atlas sections that read it.
-      assert.equal(count(html, /name="accountOrigin"/g), 1);
-      assert(!html.includes('name="atlasOrigin"'));
-      const origin = html.indexOf('name="accountOrigin"');
-      for (const marker of ['<h3 class="jn-section__title"', 'name="deviceName"', 'name="accountToken"', 'name="atlasToken"', 'data-action="saveAccount"', 'data-action="saveAtlas"']) {
-        assert(origin < html.indexOf(marker, advanced), marker);
-      }
-      const escaped = key => Handlebars.escapeExpression(copy[`JDRNINJA.${key}`]);
-      assert(html.includes(`<label for="jdr-ninja-account-origin">${escaped("field.server")}</label>`));
-      assert(html.includes(`id="jdr-ninja-account-origin-hint">${escaped("field.serverHint")}</p>`));
-      assert(html.includes(`<summary><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i>${escaped("panel.advanced")}`));
-      // Once everything is verified no check or authorization button is left.
-      for (const action of ["checkAccount", "checkAtlas", "checkCreatures", "pairCreatures"]) assert(!html.includes(`data-action="${action}"`), action);
-      assert(!html.includes("notice-error") && !html.includes('role="alert"'));
-      // The wait is a footer with the one way out, only while an operation runs.
-      assert(!html.includes('data-action="cancel"'));
-      assert(/<footer class="form-footer jn-footer jn-busy" role="status">/.test(render({ ...context, busy: true })));
-      assert(html.includes('class="standard-form jn-layout') && html.includes('<div class="jn-scroll">'));
-      // A pairing that asks for the creature permission says so next to its code.
-      const challenge = { userCode: "ABCD", verificationUrl: "https://www.jdr.ninja/vtt-overlay/lier" };
-      const note = Handlebars.escapeExpression(copy["JDRNINJA.pairing.creatures"]);
-      const pairing = render({ ...context, challenge, pairingCreatures: true });
-      assert(pairing.includes(note) && pairing.includes('<strong class="jn-pairing-code">ABCD</strong>'));
-      assert(!render({ ...context, challenge }).includes(note));
-    });
-  } finally { game.settings = savedSettings; creatureClient.access = savedAccess; leaveWorld(); }
-});
-
-test("pairing asks for the creature permission only for a GM who enabled the creatures", async () => {
+test("pairing asks for no capability, whoever the user is: one approval, one credential", async () => {
   keysAsText();
   const savedSettings = game.settings, previousGM = game.user.isGM;
   try {
-    for (const [isGM, creaturesEnabled, expected] of [[true, true, ["dnd-creatures"]], [true, false, []], [false, true, []], [false, false, []]]) {
+    for (const [isGM, creaturesEnabled] of [[true, true], [true, false], [false, true], [false, false]]) {
       game.settings = fixtureSettings({ creaturesEnabled });
       game.user.isGM = isGM;
       const panel = new ConnectionPanel();
       const requests = [];
       panel._connections.pairAccount = async options => {
-        requests.push(options.requestedCapabilities);
-        assert.equal((await panel._prepareContext()).pairingCreatures, expected.length > 0);
+        requests.push(Object.keys(options).sort());
         return { ok: false, reason: "denied" };
       };
       await panel._pair();
-      assert.deepEqual(requests, [expected], JSON.stringify([isGM, creaturesEnabled]));
+      assert.deepEqual(requests, [["deviceName", "onChallenge", "origin", "signal"]], JSON.stringify([isGM, creaturesEnabled]));
       // The failed attempt is reported without changing what is known of the saved token.
       const context = await panel._prepareContext();
       assert.deepEqual([context.account.state, context.account.error], ["unchecked", "JDRNINJA.error.denied"]);
-      await panel._pairCreatures();
-      assert.deepEqual(requests.slice(1), isGM ? [["dnd-creatures"]] : []);
+      assert.equal(panel._pairCreatures, undefined);
+      assert.equal(ConnectionPanel.DEFAULT_OPTIONS.actions.pairCreatures, undefined);
     }
   } finally { game.settings = savedSettings; game.user.isGM = previousGM; }
 });
@@ -759,27 +939,21 @@ const withFields = (panel, fields) => {
   return panel;
 };
 
-test("the one site address is read by the pairing and by both token saves", async () => {
+test("the one site address is read by the pairing and by the token save", async () => {
   keysAsText();
   const savedSettings = game.settings;
   try {
     game.settings = fixtureSettings({});
-    const fields = { accountOrigin: "https://other.example", accountToken: "account-token", atlasToken: "atlas-token", deviceName: "My table" };
+    const fields = { accountOrigin: "https://other.example", accountToken: "account-token", deviceName: "My table" };
     const panel = withFields(new ConnectionPanel(), fields);
     const calls = [];
     panel._connections.pairAccount = async options => { calls.push(["pair", options.origin, options.deviceName]); return { ok: false, reason: "denied" }; };
-    panel._connections.connect = async (kind, options) => { calls.push([kind, options.origin, options.token]); return { ok: false, reason: "denied" }; };
+    panel._connections.connect = async options => { calls.push(["account", options.origin, options.token]); return { ok: false, reason: "denied" }; };
     await panel._pair();
     await panel._saveAccount();
-    await panel._saveAtlas();
-    // Atlas has no address of its own: it takes the one of the form, like the account.
-    assert.deepEqual(calls, [["pair", "https://other.example", "My table"], ["account", "https://other.example", "account-token"],
-      ["atlas", "https://other.example", "atlas-token"]]);
-    // There is no Atlas address field to read: a stray value under that name is ignored.
-    fields.atlasOrigin = "https://ignored.example";
-    calls.length = 0;
-    await panel._saveAtlas();
-    assert.deepEqual(calls, [["atlas", "https://other.example", "atlas-token"]]);
+    assert.deepEqual(calls, [["pair", "https://other.example", "My table"], ["account", "https://other.example", "account-token"]]);
+    // Atlas has no save of its own: its token and its address are the account's.
+    assert.equal(panel._saveAtlas, undefined);
   } finally { game.settings = savedSettings; }
 });
 
@@ -788,25 +962,22 @@ test("an edited site address saves nothing without a newly pasted token, and is 
   const savedSettings = game.settings, savedAccess = creatureClient.access, savedCheck = creatureClient.check;
   creatureClient.check = () => new Promise(() => {});
   try {
-    const values = { accountToken: "saved-account", atlasToken: "saved-atlas", accountOrigin: "https://www.jdr.ninja", atlasOrigin: "https://www.jdr.ninja" };
+    const values = { accountToken: "saved-account", accountOrigin: "https://www.jdr.ninja" };
     const writes = [], settings = fixtureSettings(values), set = settings.set;
     settings.set = async (module, key, value) => { writes.push([key, value]); return set(module, key, value); };
     game.settings = settings;
     const requests = [];
-    const fields = { accountOrigin: "https://other.example", accountToken: "", atlasToken: "", deviceName: "My table" };
+    const fields = { accountOrigin: "https://other.example", accountToken: "", deviceName: "My table" };
     const panel = withFields(new ConnectionPanel(), fields);
-    panel._connections.request = async ({ origin, path, token }) => {
+    panel._connections.request = async ({ origin, token }) => {
       requests.push([origin, token]);
-      return path === ENDPOINTS.atlas ? { ok: true, data: { contractVersion: 1, status: "OK", world: { id: "world-1", name: "World" }, tier: { allowed: true } } }
-        : { ok: true, data: { ok: true, tokenKind: "foundry", account: "Demo", entitled: true } };
+      return { ok: true, data: { ok: true, tokenKind: "foundry", account: "Demo", entitled: true } };
     };
     // The saved token never goes to the edited address: no request, no write, and the window says why.
     await panel._saveAccount();
-    await panel._saveAtlas();
     assert.deepEqual([writes, requests], [[], []]);
-    assert.deepEqual([panel._errors.account, panel._errors.atlas], ["JDRNINJA.error.originChanged", "JDRNINJA.error.originChanged"]);
-    assert.deepEqual([values.accountToken, values.accountOrigin, values.atlasToken, values.atlasOrigin],
-      ["saved-account", "https://www.jdr.ninja", "saved-atlas", "https://www.jdr.ninja"]);
+    assert.equal(panel._errors.account, "JDRNINJA.error.originChanged");
+    assert.deepEqual([values.accountToken, values.accountOrigin], ["saved-account", "https://www.jdr.ninja"]);
     // An unchanged address with no new token still re-saves the saved one: nothing travels to another site.
     fields.accountOrigin = "https://www.jdr.ninja";
     await panel._saveAccount();
@@ -814,48 +985,12 @@ test("an edited site address saves nothing without a newly pasted token, and is 
 
     // With a new token the address and the token are saved together, the old token cleared first.
     writes.length = 0; requests.length = 0;
-    Object.assign(fields, { accountOrigin: "https://other.example", accountToken: "new-account-token", atlasToken: "new-atlas-token" });
+    Object.assign(fields, { accountOrigin: "https://other.example", accountToken: "new-account-token" });
     await panel._saveAccount();
-    await panel._saveAtlas();
-    assert.deepEqual(writes, [["accountToken", ""], ["accountOrigin", "https://other.example"], ["accountToken", "new-account-token"],
-      ["atlasToken", ""], ["atlasOrigin", "https://other.example"], ["atlasToken", "new-atlas-token"]]);
-    assert.deepEqual(requests, [["https://other.example", "new-account-token"], ["https://other.example", "new-atlas-token"]]);
-    assert.deepEqual([values.accountOrigin, values.atlasOrigin], ["https://other.example", "https://other.example"]);
+    assert.deepEqual(writes, [["accountToken", ""], ["accountOrigin", "https://other.example"], ["accountToken", "new-account-token"]]);
+    assert.deepEqual(requests, [["https://other.example", "new-account-token"]]);
+    assert.equal(values.accountOrigin, "https://other.example");
   } finally { game.settings = savedSettings; creatureClient.access = savedAccess; creatureClient.check = savedCheck; }
-});
-
-test("Atlas names its own address only while a saved Atlas token uses another one than the site address", async () => {
-  keysAsText();
-  const savedSettings = game.settings, previousGM = game.user.isGM;
-  compatibleWorld();
-  try {
-    await withTemplate("en", async render => {
-      game.i18n = { localize: key => key, format: (key, values) => `${key} ${values.origin}` };
-      const local = "http://localhost:3000", site = "https://www.jdr.ninja";
-      for (const [values, isGM, shown] of [
-        [{}, true, null],
-        [{ atlasOrigin: local }, true, local],
-        [{ accountOrigin: local }, true, site],
-        [{ accountOrigin: local, atlasOrigin: local }, true, null],
-        [{ atlasOrigin: local, atlasToken: "" }, true, null],
-        [{ atlasOrigin: local }, false, null],
-      ]) {
-        game.settings = fixtureSettings(values);
-        game.user.isGM = isGM;
-        const context = await new ConnectionPanel()._prepareContext();
-        const html = render(context), note = html.indexOf("data-atlas-origin");
-        const label = JSON.stringify([values, isGM]);
-        assert.equal(context.atlas.originNote, shown ? `JDRNINJA.atlas.originDiffers ${shown}` : "", label);
-        if (!shown) { assert.equal(note, -1, label); continue; }
-        // One discreet line in the Atlas section of the advanced options, after the site address that applies to both.
-        assert(html.includes(`<p class="jn-muted" data-atlas-origin>JDRNINJA.atlas.originDiffers ${shown}</p>`), label);
-        assert.equal(count(html, /data-atlas-origin/g), 1, label);
-        assert(note > html.indexOf('name="accountOrigin"') && html.indexOf('name="accountOrigin"') > html.indexOf("<details"), label);
-        // The field itself shows the saved account address, never the Atlas one.
-        assert(html.includes(`name="accountOrigin" type="url" value="${values.accountOrigin ?? site}"`), label);
-      }
-    });
-  } finally { game.settings = savedSettings; game.user.isGM = previousGM; keysAsText(); leaveWorld(); }
 });
 
 test("automatic checks run once per opening in the background, and never without a saved token or a known creature access", async () => {
@@ -901,12 +1036,12 @@ test("automatic checks run once per opening in the background, and never without
     await empty._prepareContext({ isFirstRender: true });
     assert.deepEqual(calls, []);
     game.settings = fixtureSettings({ atlasEnabled: false, creaturesEnabled: true });
-    creatureClient.access = { allowed: false, entitled: true, reason: "devicePermissionRequired" };
+    creatureClient.access = { allowed: false, entitled: false, reason: "tierRequired" };
     const known = new ConnectionPanel();
     known._connections.check = (kind, { signal }) => { calls.push([kind, signal]); return pending(kind); };
     const context = await known._prepareContext({ isFirstRender: true });
     assert.deepEqual(calls.map(([kind]) => kind), ["account"]);
-    assert.equal(context.features.find(feature => feature.id === "creatures").state, "devicePermissionRequired");
+    assert.equal(context.features.find(feature => feature.id === "creatures").state, "tierRequired");
     await known.close();
   } finally { game.settings = savedSettings; creatureClient.access = savedAccess; creatureClient.check = savedCheck; leaveWorld(); }
 });
@@ -977,7 +1112,7 @@ test("a check that ends before the first render completes is drawn once by that 
       await panel._prepareContext({ isFirstRender: true }); await flush();
       assert.equal(panel.rendered, false); assert.equal(panel.renders.length, 0, "nothing can be redrawn before the window is rendered");
       assert.equal(panel._drawOnRender, true);
-      panel.element = { querySelector: () => null };
+      panel.element = { querySelector: () => null, ...noEvents };
       return panel;
     };
     const panel = await open();
@@ -1031,36 +1166,29 @@ test("creature access is checked when its switch turns on and after a pairing su
   } finally { game.settings = savedSettings; creatureClient.access = savedAccess; creatureClient.check = savedCheck; leaveWorld(); }
 });
 
-test("each disconnection asks first: cancelling or closing keeps the token, confirming removes it", async () => {
+test("disconnecting asks first: cancelling or closing keeps the token, confirming removes it, and Atlas has no disconnection of its own", async () => {
   keysAsText();
   const savedSettings = game.settings, savedDialog = foundry.applications.api.DialogV2;
   const dialogs = [];
   let answer = false;
   foundry.applications.api.DialogV2 = { confirm: async config => { dialogs.push(config); return answer; } };
   try {
-    const values = { accountToken: "fixture-secret", atlasToken: "fixture-secret" };
+    const values = { accountToken: "fixture-secret" };
     game.settings = fixtureSettings(values);
     const panel = new ConnectionPanel();
-    for (const kind of ["account", "atlas"]) {
-      const disconnect = () => kind === "account" ? panel._disconnectAccount() : panel._disconnectAtlas();
-      answer = false; await disconnect();
-      answer = null; await disconnect();
-      assert.equal(values[`${kind}Token`], "fixture-secret", kind);
-      answer = true; await disconnect();
-      assert.equal(values[`${kind}Token`], "", kind);
-    }
-    assert.equal(dialogs.length, 6);
-    const [account, atlas] = [dialogs[0], dialogs[3]];
+    answer = false; await panel._disconnectAccount();
+    answer = null; await panel._disconnectAccount();
+    assert.equal(values.accountToken, "fixture-secret");
+    answer = true; await panel._disconnectAccount();
+    assert.equal(values.accountToken, "");
+    assert.equal(dialogs.length, 3);
+    const [account] = dialogs;
     assert.equal(account.window.title, "JDRNINJA.account.disconnectTitle");
-    assert.equal(atlas.window.title, "JDRNINJA.atlas.disconnectTitle");
     assert(account.content.includes("<p>JDRNINJA.account.disconnectHint</p>"));
-    assert(atlas.content.includes("<p>JDRNINJA.atlas.disconnectHint</p><p>JDRNINJA.atlas.disconnectWorld</p>"));
-    assert(account.content.includes('<a href="https://www.jdr.ninja/vtt-overlay/foundry" target="_blank" rel="noopener noreferrer">JDRNINJA.account.manage</a>'));
-    assert(atlas.content.includes('<a href="https://www.jdr.ninja/dojo/connexions-foundry" target="_blank" rel="noopener noreferrer">JDRNINJA.atlas.manage</a>'));
-    for (const dialog of [account, atlas]) {
-      assert.deepEqual([dialog.yes.label, dialog.yes.class, dialog.no.label, dialog.modal], ["JDRNINJA.button.disconnect", "jn-danger", "JDRNINJA.button.cancel", true]);
-      assert(dialog.classes.includes("jdr-ninja"));
-    }
+    assert(account.content.includes('<a href="https://www.jdr.ninja/streamer/foundry" target="_blank" rel="noopener noreferrer">JDRNINJA.account.manage</a>'));
+    assert.deepEqual([account.yes.label, account.yes.class, account.no.label, account.modal], ["JDRNINJA.button.disconnect", "jn-danger", "JDRNINJA.button.cancel", true]);
+    assert(account.classes.includes("jdr-ninja"));
+    assert.equal(panel._disconnectAtlas, undefined);
     // An address that is not a valid origin leaves the link out instead of failing.
     values.accountToken = "fixture-secret"; values.accountOrigin = "javascript:alert(1)";
     answer = false;

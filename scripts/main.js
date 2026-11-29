@@ -1,8 +1,10 @@
 import { MODULE_ID } from "./constants.js";
 import { ConnectionPanel } from "./connection-panel.js";
 import { registerSettings } from "./settings.js";
-import { registerAtlasIntegration, refreshAtlasIntegration } from "./atlas/integration.js";
+import { refreshAtlasIntegration, refreshAtlasDirectories } from "./atlas/integration.js";
+import { registerAtlasEntryPoints } from "./atlas/entry-points.js";
 import { AtlasSyncApp } from "./atlas/sync-app.js";
+import { configureAtlasSync, resumeAtlasSync, atlasTodoCount } from "./atlas/window/wiring.js";
 import { overlayRelay } from "./overlay/relay.js";
 import { OverlayPanel } from "./overlay/panel.js";
 import { streamDeckBridge } from "./stream-deck/bridge.js";
@@ -16,16 +18,19 @@ import { registerCreatureIntegration, refreshCreatures } from "./creatures/integ
 import { MonsterGeneratorPanel, NpcGeneratorPanel } from "./creatures/panel.js";
 import { registerMapIntegration } from "./maps/integration.js";
 import { MapImportPanel } from "./maps/panel.js";
-import { registerLegacyMigrationSetting, checkLegacyMigration } from "./atlas/legacy-migration.js";
+import { checkAccountNotice } from "./atlas/account-notice.js";
+import { loadPairingTemplate } from "./ui/pairing.js";
+import { loadMenuTemplate } from "./ui/menu.js";
 
 Hooks.once("init", () => {
   registerSettings({
-    menus: { connections: ConnectionPanel, monster: MonsterGeneratorPanel, npc: NpcGeneratorPanel,
-      variables: VariablePanel, macroArguments: MacroArgumentsPanel },
+    menus: { connections: ConnectionPanel },
     onAtlasChange: () => {
       refreshAtlasIntegration();
       ConnectionPanel.refreshAll();
     },
+    // Choosing the Atlas world changes what the Atlas row says; the connection stamp already cancels work in flight.
+    onAtlasWorldChange: () => ConnectionPanel.refreshAll(),
     // A new account credential invalidates everything bound to the old one, generated creatures included.
     onAccountChange: () => {
       refreshCreatures();
@@ -50,8 +55,15 @@ Hooks.once("init", () => {
     },
     onCreaturesChange: () => { refreshCreatures(); ConnectionPanel.refreshAll(); },
   });
-  registerLegacyMigrationSetting();
-  registerAtlasIntegration();
+  // The shared pairing component and the « ⋮ » menu are partials: Foundry resolves them by their path once loaded.
+  void loadPairingTemplate();
+  void loadMenuTemplate();
+  // The Atlas sync engine, made once with what only the window can tell it (is it open, what to say when an import ends); the
+  // Atlas line of Connections shows how many elements wait in « À traiter ».
+  ConnectionPanel.atlasTodoCount = atlasTodoCount;
+  configureAtlasSync({ onTodoChange: () => { ConnectionPanel.refreshAll(); refreshAtlasDirectories(); } });
+  // The sidebar rows, the context entries, the sheets' header entries and the editor's « Atlas » menu.
+  registerAtlasEntryPoints();
   registerCreatureIntegration();
   registerMapIntegration();
   overlayRelay.registerHooks();
@@ -62,11 +74,13 @@ Hooks.once("ready", () => {
   overlayRelay.schedulePoll();
   streamDeckBridge.refresh();
   void variableService.initialize().catch(error => ui.notifications.warn(variableError(error)));
-  void checkLegacyMigration().catch(error => console.error(`${MODULE_ID} | Atlas migration check failed`, error));
+  // A bulk import saved with the world is followed again, wherever it had got to.
+  void resumeAtlasSync();
+  void checkAccountNotice().catch(error => console.error(`${MODULE_ID} | Atlas account notice failed`, error));
   const actions = new VariableActions();
   module.api = Object.freeze({
     openConnections() { return ConnectionPanel.open(); },
-    openAtlasSync() { return AtlasSyncApp.open(); },
+    openAtlasSync(place) { return AtlasSyncApp.open(place); },
     openMonsterGenerator() { return MonsterGeneratorPanel.open(); },
     openNpcGenerator() { return NpcGeneratorPanel.open(); },
     openMapImport() { return MapImportPanel.open(); },

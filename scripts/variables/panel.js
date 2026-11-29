@@ -4,11 +4,35 @@ import { variableService } from "./service.js";
 import { VALUE_TYPES, DOCUMENT_TYPES, SCOPES, copy, uuid7, operations, preview } from "./schema.js";
 import { parseExpression, formatExpression, inspectExpression, expressionReferences } from "./expressions.js";
 import { openSingleton, releaseSingleton } from "../ui/window.js";
+import { menuContext, bindMenus } from "../ui/menu.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 export const VT = key => game.i18n.localize(`${I18N}.variables.${key}`);
 export const variableError = error => { const key = `${I18N}.variables.error.${error?.code ?? "failed"}`;
   return game.i18n.has?.(key) === false ? VT("error.failed") : game.i18n.localize(key); };
+/**
+ * A fold (the syntax help, the macro sample) is closed by default and remembered: in the browser's storage when it is
+ * there, in memory for the session when it is not. It is a per-person convenience, so it never reaches a world setting.
+ */
+const folds = new Map();
+export function foldOpen(name) {
+  try { const stored = globalThis.localStorage?.getItem(`${MODULE_ID}.fold.${name}`); if (stored !== null && stored !== undefined) return stored === "1"; } catch { /* Storage may be blocked. */ }
+  return folds.get(name) === true;
+}
+function rememberFold(name, open) {
+  folds.set(name, open);
+  try { globalThis.localStorage?.setItem(`${MODULE_ID}.fold.${name}`, open ? "1" : "0"); } catch { /* Kept for this session only. */ }
+}
+/** Wires the `[data-fold-toggle]` buttons under `root`: each shows or hides the element it controls and remembers the choice. */
+export function bindFolds(root) {
+  for (const toggle of root?.querySelectorAll?.("[data-fold-toggle]") ?? []) toggle.addEventListener("click", () => {
+    const open = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(open));
+    const target = root.querySelector(`#${toggle.getAttribute("aria-controls")}`); if (target) target.hidden = !open;
+    rememberFold(toggle.dataset.foldToggle, open);
+  });
+}
+const stateText = state => state?.status === "available" ? state.preview.text + (state.preview.shortened ? "…" : "") : state ? VT(`error.${state.status}`) : "";
 const ref = (scope, id) => ({ source: "variable", scope, id });
 const option = (value, selected, label = value) => ({ value, label, selected: value === selected });
 /** Pills for the window states. The colour never carries a state alone: the icon and the text say it too. */
@@ -57,7 +81,7 @@ export class VariablePanel extends HandlebarsApplicationMixin(ApplicationV2) {
       const value = this.projection.state.find(state => state.scope === this.scope && state.id === v.id);
       return { id: v.id, name: v.name, type: VT(`type.${v.type}`), kind: VT(`kind.${v.kind ?? "list"}`), selected: this.draft?.id === v.id,
         hidden: !v.name.toLocaleLowerCase().includes(search),
-        value: value?.status === "available" ? value.preview.text + (value.preview.shortened ? "…" : "") : value ? VT(`error.${value.status}`) : `${v.entries.length} ${VT("entries")}` };
+        value: value ? stateText(value) : `${v.entries.length} ${VT("entries")}` };
     });
     const controller = game.users.get(this.stores.world.controller);
     const context = { scope: this.scope, scopes: SCOPES.map(s => option(s, this.scope, VT(s))),
@@ -71,7 +95,22 @@ export class VariablePanel extends HandlebarsApplicationMixin(ApplicationV2) {
     context.layout = JSON.stringify([this.scope, this.collection, writable, context.uncertain, context.message, context.controllerName,
       context.controllerOnline, context.canAssign, context.controllers, rows.map(row => [row.id, row.name, row.type, row.kind, row.selected])]);
     if (this.draft) context.editor = this.editorContext(writable);
+    context.menu = menuContext(this.menuItems(context, controller));
     return context;
+  }
+  /** The « ⋮ » menu of the footer: the draft's quiet actions, who holds the world's variables, and the one destructive entry last. */
+  menuItems(context, controller) {
+    const editor = context.editor, info = (label, icon = "") => ({ action: "info", label, icon, disabled: true }), items = [];
+    if (editor && context.writable) items.push({ action: "duplicate", label: VT("duplicate"), icon: "fa-clone" });
+    if (editor) items.push({ action: "reload", label: VT("reload"), icon: "fa-rotate" });
+    items.push(info(VT("controller")), info(context.controllerName), info(context.controllerOnline, context.controllerPill.icon));
+    if (context.canAssign) {
+      if (controller?.id !== game.user.id) items.push({ action: "controller", id: game.user.id, label: VT("assignMe"), icon: "fa-user-check" });
+      const others = context.controllers.filter(choice => choice.value !== game.user.id && choice.value !== this.stores.world.controller);
+      if (others.length) items.push(info(VT("assign")), ...others.map(choice => ({ action: "controller", id: choice.value, label: choice.label, icon: "fa-user-check" })));
+    }
+    if (editor && context.writable && editor.existing) items.push({ action: "remove", label: VT("remove"), icon: "fa-trash", destructive: true });
+    return items;
   }
   editorContext(writable) {
     const d = this.draft, variable = this.collection === "variables", existing = this.stores[this.scope][this.collection].find(v => v.id === d.id);
@@ -98,6 +137,9 @@ export class VariablePanel extends HandlebarsApplicationMixin(ApplicationV2) {
       sources: ["uuid", ...(d.type === "Token" ? ["selectedToken"] : d.type === "Actor" ? ["userCharacter"] : [])].map(v => option(v, field.value?.source ?? "uuid", VT(`source.${v}`))),
       userId: field.value?.userId ?? "", users: [{ value: "", label: VT("executingUser"), selected: !field.value?.userId }, ...game.users.contents.map(u => option(u.id, field.value?.userId, u.name))] }));
     context.documents = this.documentChoices(d.type);
+    // The current value and who else uses the definition share one line that is always shown.
+    const current = variable && existing ? this.projection.state.find(state => state.scope === this.scope && state.id === d.id) : null;
+    context.showCurrent = Boolean(current); context.currentValue = stateText(current); context.syntaxOpen = foldOpen("syntax");
     return context;
   }
   documentChoices(type) {
@@ -114,6 +156,7 @@ export class VariablePanel extends HandlebarsApplicationMixin(ApplicationV2) {
     this.unsubscribe ??= variableService.subscribe(() => { void this._queueRefresh(); });
     this.wasWritable = context.writable;
     this.layout = context.layout;
+    this._unbindMenus?.(); this._unbindMenus = bindMenus(this.element); bindFolds(this.element);
     this.element.querySelector('[name="search"]')?.addEventListener("input", event => {
       this.search = event.target.value; for (const row of this.element.querySelectorAll("[data-row-name]")) row.hidden = !row.dataset.rowName.toLocaleLowerCase().includes(this.search.toLocaleLowerCase());
     });
@@ -165,8 +208,8 @@ export class VariablePanel extends HandlebarsApplicationMixin(ApplicationV2) {
       const projection = await variableService.projection();
       if (!this.rendered || this.element !== element) return;
       for (const state of projection.state.filter(s => s.scope === this.scope)) {
-        const target = [...this.element.querySelectorAll("[data-state-id]")].find(el => el.dataset.stateId === state.id);
-        if (target) target.textContent = state.status === "available" ? state.preview.text + (state.preview.shortened ? "…" : "") : VT(`error.${state.status}`);
+        // The list row and the editor's current value both show it.
+        for (const target of this.element.querySelectorAll("[data-state-id]")) if (target.dataset.stateId === state.id) target.textContent = stateText(state);
       }
     } catch (error) { const message = this.rendered && this.element?.querySelector("[data-message]"); if (message) message.textContent = variableError(error); }
   }
@@ -275,7 +318,7 @@ export class VariablePanel extends HandlebarsApplicationMixin(ApplicationV2) {
       this.busy = true;
       if (action === "controller") {
         const stores = variableService.stores(); await variableService.reconcile("world");
-        await variableService.assignController(this.element.querySelector('[name="controller"]')?.value, stores.world.revision);
+        await variableService.assignController(target.dataset.id, stores.world.revision);
       } else if (action === "reconcile") await variableService.reconcile(this.scope);
       else if (action === "preview") {
         const candidate = this.compiledDraft(), stores = variableService.stores(), base = variableService.context(); const store = stores[this.scope];
@@ -323,7 +366,7 @@ export class VariablePanel extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   async close(options) {
     if (this.dirty && !await DialogV2.confirm({ window: { title: VT("discardTitle") }, content: VT("discard") })) return this;
-    this.unsubscribe?.(); this.unsubscribe = null;
+    this.unsubscribe?.(); this.unsubscribe = null; this._unbindMenus?.(); this._unbindMenus = null;
     releaseSingleton(this);
     return super.close(options);
   }

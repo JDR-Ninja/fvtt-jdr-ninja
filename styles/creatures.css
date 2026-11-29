@@ -8,23 +8,25 @@
 /* Options: a quiet disclosure for the advanced ones, a checkbox that stays next to its label. */
 .jdr-ninja .jn-creatures .jn-grid-2 { row-gap: 0.5rem; align-items: start; }
 .jdr-ninja .jn-creatures .form-group { min-width: 0; }
-.jdr-ninja .jn-creatures .form-group > .hint { margin: 0; }
+/* The descriptions of the chosen values: one place under the grid, so the grid itself stays even. */
+.jdr-ninja .jn-creature-descriptions { margin: 0; font-size: var(--font-size-12, 0.8rem); line-height: 1.4; overflow-wrap: anywhere; }
+.jdr-ninja .jn-creature-descriptions strong { color: var(--color-text-primary); }
+/* Once a result shows, the form folds to one line that reads the choices back; « Modifier » opens it again. */
+.jdr-ninja .jn-creature-recap { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.jdr-ninja .jn-creature-recap-text { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* « Modifier » and « Fermer l'aperçu » are the shared quiet button of module.css. */
+.jdr-ninja .jn-creature-quiet > i { margin-inline-start: 0.25rem; font-size: 0.85em; }
 .jdr-ninja .jn-creature-check { flex-direction: row; justify-content: flex-start; gap: 0.5rem; }
 .jdr-ninja .jn-creature-check > label { flex: 0 1 auto; }
 .jdr-ninja .jn-creature-check > .form-fields { flex: 0 0 auto; }
 .jdr-ninja .jn-creature-advanced { margin-block-start: 0.5rem; }
-.jdr-ninja .jn-creature-advanced[open] > summary { margin-block-end: 0.5rem; }
-.jdr-ninja .jn-creature-advanced > summary,
-.jdr-ninja .jn-creature-rules > summary { cursor: pointer; font-weight: 600; }
-.jdr-ninja .jn-creature-advanced > summary:focus-visible,
-.jdr-ninja .jn-creature-rules > summary:focus-visible { outline: 2px solid var(--color-level-info); outline-offset: 2px; border-radius: 2px; }
 /* An invalid option is outlined, and its label also carries an icon, so the colour is never alone. */
 .jdr-ninja .jn-creatures [aria-invalid="true"] { outline: 2px solid var(--color-level-error); outline-offset: -1px; }
 .jdr-ninja .jn-creature-invalid { color: var(--color-level-error); }
 
-/* Preview: a stat block. Name, then the FP, AC and HP line, then the description and the collapsible rules. */
-.jdr-ninja .jn-creature-preview { overflow-wrap: anywhere; }
-.jdr-ninja .jn-creature-title { display: flex; flex-direction: column; gap: 0.15rem; padding-block-end: 0.5rem; border-block-end: 1px solid var(--jn-line); }
+/* Preview: not a card, a rule above and below. Name, then the FP, AC and HP line, then the description and the collapsible rules. */
+.jdr-ninja .jn-creature-preview { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; padding-block: 0.75rem; border-block: 1px solid var(--jn-line); overflow-wrap: anywhere; }
+.jdr-ninja .jn-creature-title { display: flex; flex-direction: column; gap: 0.15rem; }
 .jdr-ninja .jn-creature-title h3 { margin: 0; padding: 0; border: none; font-size: var(--font-size-20, 1.25rem); line-height: 1.2;
   color: var(--color-text-emphatic, var(--color-text-primary)); }
 .jdr-ninja .jn-creature-meta { display: flex; flex-wrap: wrap; gap: 0.15rem 0.5rem; margin: 0; }
@@ -47,8 +49,8 @@
 .jdr-ninja .jn-creature-entry { margin-block-start: 0.5rem; }
 .jdr-ninja .jn-creature-entry > h4 { margin: 0 0 0.15rem; padding: 0; border: none; font-family: inherit; font-size: inherit; font-weight: 700; }
 
-/* "Create in this world": a section whose title row also carries the creation state. */
-.jdr-ninja .jn-creature-destination { padding-block-start: 1rem; border-block-start: 1px solid var(--jn-line); }
+/* "Create in this world": a section whose title row also carries the creation state, then two rows (name, folder) with a rule between. */
+.jdr-ninja .jn-creature-destination-hint { font-size: var(--font-size-12, 0.8rem); }
 .jdr-ninja .jn-creature-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .jdr-ninja .jn-creature-destination p { margin: 0; }
 .jdr-ninja .jn-creature-world { font-weight: 400; font-size: var(--font-size-12, 0.8rem); }

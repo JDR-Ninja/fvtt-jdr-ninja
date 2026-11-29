@@ -1,0 +1,18 @@
+/* Stream Deck window: the key is the only field at first sight, the address folds, the footer has one primary button and a « ⋮ » menu. */
+
+/* The status line: the pill, then the one sentence that says what to do (the first setup). */
+.jdr-ninja .jn-stream-deck .jn-status { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; }
+.jdr-ninja .jn-stream-deck .jn-status-sentence { overflow-wrap: anywhere; }
+
+/* The pairing key: a label, then the field and its « Générer une clé » button, which keep their natural widths. */
+.jdr-ninja .jn-stream-deck .jn-key-fields { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.jdr-ninja .jn-stream-deck .jn-key-fields > input { flex: 1 1 auto; min-width: 0; }
+.jdr-ninja .jn-stream-deck .jn-key-fields > button { flex: none; width: auto; }
+/* The address folds (the shared fold of module.css): almost nobody changes it. */
+
+/* The security note, in plain words, under the Variables and macros buttons. */
+.jdr-ninja .jn-stream-deck .jn-note { display: flex; align-items: baseline; gap: 0.5rem; margin: 0; }
+.jdr-ninja .jn-stream-deck .jn-note > i { flex: none; }
+
+/* The « ⋮ » menu sits at the end of the footer and opens upward, so the window's edge never cuts it. */
+.jdr-ninja .jn-stream-deck .jn-footer-end { margin-inline-start: auto; }

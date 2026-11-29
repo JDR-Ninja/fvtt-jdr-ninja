@@ -1,0 +1,39 @@
+{{!-- S6: the player characters, as today's window lists them, with « Géré sur le site » added. --}}
+<div class="jn-tools">
+  <input type="search" class="jn-grow" data-control="search" value="{{characters.filters.query}}" placeholder="{{localize "JDRNINJA.atlas.filter.search"}}" aria-label="{{localize "JDRNINJA.atlas.filter.search"}}">
+  <select data-control="scope" aria-label="{{localize "JDRNINJA.atlas.filter.scope.label"}}">
+    {{#each characters.filters.scopes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+  </select>
+  {{#if characters.filters.folders.length}}
+    <select data-control="folder" aria-label="{{localize "JDRNINJA.atlas.filter.folder"}}">
+      {{#each characters.filters.folders}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+    </select>
+  {{/if}}
+</div>
+<div class="jn-scroll">
+  <ul class="jn-rows jn-chars">
+    <li class="jn-row jn-head" aria-hidden="true"><span>{{characters.colName}}</span><span>{{characters.colState}}</span><span>{{characters.colSent}}</span><span></span></li>
+    {{#each characters.rows}}
+      <li class="jn-row jn-char-row{{#if selected}} is-selected{{/if}}" data-actor-id="{{actorId}}" data-search="{{search}}" data-scope="{{scope}}" data-folder="{{folder}}"
+          data-sendable="{{#if canSend}}true{{else}}false{{/if}}" data-linked="{{#if linked}}true{{else}}false{{/if}}" tabindex="-1" {{#if selected}}aria-selected="true"{{/if}} {{#if hidden}}hidden{{/if}}>
+        <span class="jn-row-name" title="{{name}}">{{name}}{{#if targetLine}} <span class="jn-muted jn-small">· {{targetLine}}</span>{{/if}}</span>
+        <span class="jn-pill jn-pill--{{pill.level}}"><i class="fa-solid {{pill.icon}}" aria-hidden="true"></i> {{pill.label}}</span>
+        <span class="jn-muted jn-small">{{date}}</span>
+        <span class="jn-row-actions">
+          {{#if linked}}
+            {{#if canSend}}<button type="button" class="jn-icon-button" data-action="sync" aria-label="{{localize "JDRNINJA.sync.action.send"}}" data-tooltip="{{localize "JDRNINJA.sync.action.send"}}" {{#unless canWrite}}disabled{{/unless}}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>{{/if}}
+            {{#if url}}<button type="button" class="jn-icon-button jn-plain" data-action="openCharacter" data-url="{{url}}" aria-label="{{localize "JDRNINJA.menu.openInAtlas"}}" data-tooltip="{{localize "JDRNINJA.menu.openInAtlas"}}"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></button>{{/if}}
+            <button type="button" class="jn-icon-button jn-quiet" data-action="unlink" aria-label="{{localize "JDRNINJA.sync.action.unlink"}}" data-tooltip="{{localize "JDRNINJA.sync.action.unlink"}}" {{#unless canWrite}}disabled{{/unless}}><i class="fa-solid fa-link-slash" aria-hidden="true"></i></button>
+          {{else}}
+            <button type="button" data-action="create" {{#if createDisabled}}disabled{{/if}}><i class="fa-solid fa-plus" aria-hidden="true"></i> {{localize "JDRNINJA.atlas.row.create"}}</button>
+            <button type="button" data-action="link" {{#if createDisabled}}disabled{{/if}}><i class="fa-solid fa-link" aria-hidden="true"></i> {{localize "JDRNINJA.atlas.row.link"}}</button>
+          {{/if}}
+        </span>
+        {{#each notices}}<p class="jn-row-reason notice notice-{{level}}">{{text}}</p>{{/each}}
+      </li>
+    {{/each}}
+  </ul>
+  {{#if characters.empty}}<p class="jn-muted" data-none>{{characters.emptyText}}</p>{{/if}}
+  <p class="jn-muted" data-filter-empty {{#unless characters.filteredEmpty}}hidden{{/unless}}>{{localize "JDRNINJA.atlas.filter.empty"}}</p>
+  <label class="jn-check jn-muted jn-small"><input type="checkbox" data-control="claimable" {{#if characters.claimable}}checked{{/if}}> {{characters.claimableLabel}}</label>
+</div>

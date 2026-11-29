@@ -1,0 +1,33 @@
+{{!-- S5 and S10: what needs an action, characters and articles together. --}}
+<div class="jn-tools">
+  <input type="search" class="jn-grow" data-control="todoSearch" value="{{todo.query}}" placeholder="{{localize "JDRNINJA.sync.list.search"}}" aria-label="{{localize "JDRNINJA.sync.list.search"}}">
+  <select data-control="todoState" aria-label="{{localize "JDRNINJA.sync.list.allStates"}}">
+    <option value="">{{localize "JDRNINJA.sync.list.allStates"}}</option>
+    {{#each todo.states}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+  </select>
+</div>
+{{#if todo.empty}}
+  <div class="jn-stage jn-stage-center" data-state="empty">
+    <h3 class="jn-stage-title">{{localize "JDRNINJA.sync.empty.heading"}}</h3>
+    <p class="jn-muted jn-stage-text">{{localize "JDRNINJA.sync.empty.text"}}</p>
+  </div>
+{{else}}
+  <div class="jn-scroll">
+    {{#if todo.noMatch}}<p class="jn-muted" data-todo-empty>{{localize "JDRNINJA.sync.list.noMatch"}}</p>{{/if}}
+    <ul class="jn-rows jn-todo">
+      <li class="jn-row jn-head" aria-hidden="true"><span></span><span>{{localize "JDRNINJA.sync.list.colElement"}}</span><span>{{localize "JDRNINJA.sync.list.colState"}}</span><span>{{localize "JDRNINJA.sync.list.colAction"}}</span><span></span></li>
+      {{#each todo.rows}}{{> "modules/jdr-ninja/templates/atlas-sync/todo-row.hbs"}}{{/each}}
+      {{#if todo.hasFresh}}
+        <li class="jn-row jn-group">
+          <strong>{{localize "JDRNINJA.sync.row.newGroup"}}</strong>
+          <label class="jn-muted jn-small" for="jdr-ninja-fresh-access">{{localize "JDRNINJA.sync.row.newAccess"}}</label>
+          <select id="jdr-ninja-fresh-access" data-control="freshAccess">
+            {{#each todo.freshAccess}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </li>
+        {{#each todo.fresh}}{{> "modules/jdr-ninja/templates/atlas-sync/todo-row.hbs"}}{{/each}}
+      {{/if}}
+    </ul>
+    {{#if todo.remaining}}<button type="button" class="jn-plain jn-more" data-action="moreTodo">{{todo.remainingLabel}}</button>{{/if}}
+  </div>
+{{/if}}

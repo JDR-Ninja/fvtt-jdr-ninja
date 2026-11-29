@@ -1,5 +1,6 @@
 import { MODULE_ID, I18N, SETTINGS, DEFAULT_ORIGIN } from "../constants.js";
 import { normalizeOrigin } from "../auth/origin.js";
+import { rangeLabels } from "../creatures/contract.js";
 
 /*
  * The state of the account and of every feature, shared by the Connections window and each feature's own window: one
@@ -9,7 +10,11 @@ import { normalizeOrigin } from "../auth/origin.js";
  */
 const text = key => game.i18n.localize(`${I18N}.${key}`);
 const CT = key => text(`creatures.${key}`);
-const creatureMessage = code => CT(`error.${code}`);
+/** The sentence of a creature error; the one that names the accepted dnd5e versions is filled from the range, never a literal. */
+export const creatureMessage = (code, site) => code === "incompatibleSystem"
+  ? game.i18n.format(`${I18N}.creatures.error.incompatibleSystem`, rangeLabels(site)) : CT(`error.${code}`);
+/** The sentence of a failed request to the site: an outdated module has its own, the others are `error.<reason>`. */
+const reasonText = reason => reason === "moduleOutdated" ? text("status.moduleOutdated") : text(`error.${reason}`);
 
 /** Icon of each pill level. The text always accompanies it: the colour never carries a state alone. */
 export const PILL_ICONS = Object.freeze({ success: "fa-circle-check", warning: "fa-triangle-exclamation", error: "fa-circle-xmark",
@@ -50,7 +55,7 @@ export function accountStatus({ configured, result = null, checking = false }) {
   return "unchecked";
 }
 
-const ACCOUNT_PILLS = Object.freeze({ none: ["neutral", "status.disconnected"], verified: ["success", "status.connected"],
+const ACCOUNT_PILLS = Object.freeze({ none: ["neutral", "status.disconnected"], verified: ["success", "panel.state.active"],
   retry: ["error", "panel.state.error"], reconnect: ["error", "panel.state.error"], unchecked: ["warning", "status.saved"] });
 /**
  * The account banner: its pill, the account name once verified, the failure message and the actions of the state.
@@ -69,7 +74,7 @@ export function accountState({ configured, result = null, checking = false, pair
   return { state, status, actions, label: state === "verified" ? result.label : "",
     pill: state === "pairing" ? pill("info", text("panel.state.pending"), "fa-hourglass-half") : state === "checking" ? checkingState().pill : pill(level, text(key)),
     intro: state === "none" ? text("account.needed") : "", link: state === "none" ? subscriptions("account") : null,
-    error: error || (state === "retry" || state === "reconnect" ? text(`error.${result.reason}`) : "") };
+    error: error || (state === "retry" || state === "reconnect" ? reasonText(result.reason) : "") };
 }
 
 /**
@@ -80,7 +85,7 @@ export const STREAM_DECK_LEVELS = Object.freeze({
   ready: "success",
   connecting: "warning", authenticating: "warning", awaitingAuthentication: "warning", synchronizing: "warning",
   disabled: "neutral",
-  unconfigured: "error", disconnected: "error", unavailable: "error",
+  unconfigured: "warning", disconnected: "error", unavailable: "error",
 });
 /** The pill of a bridge state: its level, an icon and the localized state name. */
 export function streamDeckPill(state) {
@@ -126,14 +131,14 @@ export function overlayState({ enabled, legacy = false, account, allowed = false
 const CREATURE_RECONNECT = new Set(["unauthorized", "wrongDeviceKind"]);
 /**
  * The generators row. A system that cannot import comes first (another game system is an error, an untested version
- * warns), then the local switch and account, then the access the server reported. Only a missing device permission
- * offers `pairCreatures`; an available service has an information line and no button.
+ * warns), then the local switch and account, then the access the server reported. One approval grants the generators
+ * with everything else, so no state asks for a second permission: a working service is « Actif » and has no step.
  */
 export function creatureState({ compatibility, restriction = null, access = null, result = null, checking = false }) {
   if (compatibility?.compatible === false) {
     const level = compatibility.code === "dndRequired" ? "error" : "warning";
     return { state: "incompatible", pill: pill(level, compatibility.label),
-      step: step(level, compatibility.current, { detail: CT("error.incompatibleSystem") }) };
+      step: step(level, compatibility.current, { detail: creatureMessage("incompatibleSystem", compatibility.site) }) };
   }
   if (restriction === "disabled" || restriction === "notGM") return disabledState();
   if (restriction === "connectionRequired") return accountRequired();
@@ -141,14 +146,10 @@ export function creatureState({ compatibility, restriction = null, access = null
   // A grant wins over an older failure of this window; a failure of this window wins over a refusal reported elsewhere.
   const reason = access?.allowed ? "available" : result?.ok === false ? result.reason
     : access ? access.reason || "verificationUnavailable" : "notChecked";
-  if (reason === "available") return { state: reason, pill: pill("success", CT("status.available")), step: step("info", text("panel.step.creaturesAvailable")) };
-  if (reason === "devicePermissionRequired") {
-    return { state: reason, pill: pill("warning", text("panel.state.permissionRequired")),
-      step: step("warning", text("panel.step.devicePermission"), { action: control("pairCreatures", text("creatures.authorize"), "fa-key") }) };
-  }
+  if (reason === "available") return { state: reason, pill: pill("success", text("panel.state.active")), step: null };
   if (reason === "tierRequired") {
     return { state: reason, pill: pill("warning", text("panel.state.subscriptionRequired")),
-      step: step("warning", creatureMessage(reason), { link: subscriptions("creatures") }) };
+      step: step("warning", creatureMessage(reason, compatibility?.site), { link: subscriptions("creatures") }) };
   }
   if (reason === "notChecked") {
     return { state: reason, pill: pill("neutral", text("status.saved")),
@@ -158,36 +159,50 @@ export function creatureState({ compatibility, restriction = null, access = null
     return { state: "attention", reason: "reconnect", pill: pill("warning", text("panel.state.attention")), step: step("warning", text("panel.step.reconnectAccount")) };
   }
   return { state: "unavailable", pill: pill("error", text("panel.state.unavailable")),
-    step: step("error", creatureMessage(reason), { action: control("checkCreatures", text("button.retry"), "fa-rotate") }) };
+    step: step("error", creatureMessage(reason, compatibility?.site), { action: control("checkCreatures", text("button.retry"), "fa-rotate") }) };
 }
 
 /**
- * The Atlas row, shared by every GM of the world. The token field sits in the row while a token is missing or refused.
- * A pasted token that failed (`error`) replaces the sentence of the step without changing the state of the saved one.
+ * The Atlas row, shared by every GM of the world. Atlas has no credential of its own: it follows the account (`account`
+ * is `accountStatus`) and then what the site says about the worlds the account owns (`result.worlds`) and the one
+ * this Foundry world chose (`worldId`): none chosen, not one of the owner's, not allowed by the plan, or active. A
+ * failed attempt of this window (`error`) replaces the sentence of the step without changing the state of the row.
+ * `label` is the title of the world once it is active.
  */
-export function atlasState({ enabled, notice = "", configured, result = null, checking = false, error = "" }) {
+export function atlasState({ enabled, notice = "", account, worldId = "", result = null, checking = false, error = "" }) {
+  const needsYou = sentence => ({ state: "actionRequired", pill: pill("warning", text("panel.state.attention")), step: step("warning", sentence) });
+  const reconnect = () => ({ state: "attention", reason: "reconnect", pill: pill("warning", text("panel.state.attention")),
+    step: step("warning", text("panel.step.reconnectAccount")) });
+  const world = result?.ok ? (result.worlds ?? []).find(candidate => candidate.id === worldId) : null;
   const row = notice ? { state: "unavailable", pill: pill("error", text("panel.state.unavailable")), step: step("error", notice) }
     : !enabled ? disabledState()
-    : checking ? checkingState()
-    : !configured ? { state: "tokenRequired", pill: pill("warning", text("panel.state.tokenRequired")), step: step("warning", "", { field: true }) }
-    : result?.ok && result.allowed ? { state: "connected", pill: pill("success", text("status.connected")), step: null }
-    : result?.ok ? { state: "subscriptionRequired", pill: pill("warning", text("panel.state.subscriptionRequired")),
-      step: step("warning", text("atlas.limited"), { link: subscriptions("atlas") }) }
-    : result?.reason === "unauthorized" ? { state: "rejected", pill: pill("error", text("panel.state.error")), step: step("error", text("error.unauthorized"), { field: true }) }
-    : result && result.reason !== "unconfigured" ? { state: "failed", pill: pill("error", text("panel.state.error")),
-      step: step("error", text(`error.${result.reason}`), { action: control("checkAtlas", text("button.retry"), "fa-rotate") }) }
-    : { state: "unchecked", pill: pill("warning", text("status.saved")), step: step("info", "", { action: control("checkAtlas", text("button.check"), "fa-rotate") }) };
+    : account === "none" ? accountRequired()
+    : account === "reconnect" ? reconnect()
+    : checking || account === "checking" ? checkingState()
+    : account !== "verified" ? { state: "attention", reason: "check", pill: pill("warning", text("panel.state.attention")),
+      step: step("warning", text("panel.step.checkAccount")) }
+    : !result || result.reason === "unconfigured" ? { state: "unchecked", pill: pill("warning", text("status.saved")),
+      step: step("info", "", { action: control("checkAtlas", text("button.check"), "fa-rotate") }) }
+    : !result.ok ? (result.reason === "unauthorized" ? reconnect()
+      : { state: "failed", pill: pill("error", text("panel.state.error")),
+        step: step("error", reasonText(result.reason), { action: control("checkAtlas", text("button.retry"), "fa-rotate") }) })
+    : !(result.worlds ?? []).length ? needsYou(text("sync.noWorld"))
+    : !worldId ? needsYou(text("sync.header.pickWorld"))
+    : !world ? needsYou(text("sync.blocked.notOwner"))
+    : !world.canSync ? { state: "subscriptionRequired", pill: pill("warning", text("panel.state.subscriptionRequired")),
+      step: step("warning", text("sync.blocked.subscription"), { link: subscriptions("atlas") }) }
+    : { state: "active", pill: pill("success", text("panel.state.active")), step: null };
   if (error) row.step = { ...row.step, ...step("error", error) };
-  return { ...row, label: result?.ok ? result.label : "" };
+  return { ...row, label: row.state === "active" ? world.title : "" };
 }
 
 /** « Configurer les connexions »: the one way back to Connections, offered only by a window that a connection blocks. */
 export const connectionsAction = () => control("connections", text("menu.label"), "fa-link");
 
 /** States in which a feature works: its window shows no step. */
-const WORKING = new Set(["active", "available", "connected", "ready"]);
+const WORKING = new Set(["active", "available", "ready"]);
 /** Actions only Connections performs in place. */
-const CONNECTIONS_ONLY = new Set(["pair", "pairCreatures", "checkAccount", "checkAtlas", "checkCreatures"]);
+const CONNECTIONS_ONLY = new Set(["pair", "checkAccount", "checkAtlas", "checkCreatures"]);
 /**
  * A Connections row as a feature window shows it (the brief's « ligne d'état »). The pill is the row's own. What
  * Connections does in place (connect, reconnect, authorize) becomes « Configurer les connexions »; a check that can be
@@ -200,7 +215,6 @@ export function windowState(row, { retry = null, message = "" } = {}) {
   const toConnections = (level, key) => ({ ...row, step: step(level, text(key), { action: connectionsAction() }) });
   if (row.state === "disabled") return toConnections("info", "notice.disabled");
   if (row.state === "accountRequired") return toConnections("warning", "notice.connectAccount");
-  if (row.state === "devicePermissionRequired") return toConnections("warning", "panel.step.devicePermission");
   if (row.state === "attention") {
     if (row.reason === "reconnect") return toConnections("warning", "notice.reconnectAccount");
     if (!message) {

@@ -8,6 +8,8 @@
 import { MODULE_ID, SUPPORTED_SYSTEMS, CONTRACT_VERSION, MAX_WRITE_BODY_BYTES, WRITE_BODY_HEADROOM_BYTES }
   from "./constants.js";
 import { buildSheet } from "./converters/index.js";
+import { sha256Hex, hashText } from "../util/hash.js";
+import { canonicalJson } from "./lore/canonical.js";
 
 export { buildSheet };
 
@@ -21,13 +23,6 @@ function arrayBufferToBase64(buffer) {
     binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
   }
   return btoa(binary);
-}
-
-async function sha256Hex(buffer) {
-  const digest = await crypto.subtle.digest("SHA-256", buffer);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
 }
 
 /**
@@ -58,13 +53,26 @@ export async function buildPortrait(actor, { signal, timeoutMs = 15000 } = {}) {
 }
 
 /**
- * Builds the full request body for a push/create. The body names its system twice: `systemSlug` is
+ * The D&D edition a dnd5e Foundry world plays, sent as `rulesEdition`: `"2024"` when the system's `rulesVersion`
+ * setting is `"modern"`, `"2014"` when it is `"legacy"` or the setting does not exist (an older release). Other
+ * systems send nothing (`undefined`). The site accepts and ignores the field in this release.
+ */
+export function rulesEdition(systemId = game.system?.id) {
+  if (systemId !== "dnd5e") return undefined;
+  try {
+    return game.settings.get("dnd5e", "rulesVersion") === "modern" ? "2024" : "2014";
+  } catch {
+    return "2014"; // `game.settings.get` throws for a setting that is not registered
+  }
+}
+
+/**
+ * The sheet half of the request body of a push/create, with no portrait. The body names its system twice: `systemSlug` is
  * the Atlas RPG module the sheet targets (from SUPPORTED_SYSTEMS) and `sourceSystemId` the Foundry
  * `game.system.id` it was read from; the server rejects a pair that does not match its registry
- * (VALIDATION_FAILED / SYSTEM_MISMATCH). Includes portrait* fields ONLY when the portrait changed vs
- * `previousPortraitHash` (module-side dedup, layer 1).
+ * (VALIDATION_FAILED / SYSTEM_MISMATCH).
  */
-export async function buildPayload(actor, { previousPortraitHash = null, signal } = {}) {
+export function buildSheetPayload(actor) {
   const systemId = game.system.id;
   const system = SUPPORTED_SYSTEMS[systemId];
   if (!system) {
@@ -78,7 +86,29 @@ export async function buildPayload(actor, { previousPortraitHash = null, signal 
     sourceSystemVersion: game.system.version,
     rpgData: buildSheet(actor, systemId),
   };
+  const edition = rulesEdition(systemId);
+  if (edition) payload.rulesEdition = edition;
+  // `fullSheet` is reserved for the Atlas play sheet and is never sent by this release.
+  return payload;
+}
 
+/**
+ * The fingerprint of the sheet a payload carries: a hash of the canonical JSON of what a push sends without the portrait, the
+ * one-off fields (`name`, `markClaimable`, `takeOver`) and the system's version (a system update alone must not mark every
+ * character as changed; a sheet it really changes shows in `rpgData`). It is kept on the actor's link at each successful push
+ * or creation and compared with the sheet as it stands now, which is how « Fiche modifiée » is known.
+ */
+export function sheetFingerprint(payload) {
+  const { systemSlug, sourceSystemId, rulesEdition: edition, rpgData } = payload;
+  return hashText(canonicalJson({ systemSlug, sourceSystemId, rulesEdition: edition ?? null, rpgData }));
+}
+
+/**
+ * Builds the full request body for a push/create: the sheet, plus the portrait* fields ONLY when the portrait changed vs
+ * `previousPortraitHash` (module-side dedup, layer 1).
+ */
+export async function buildPayload(actor, { previousPortraitHash = null, signal } = {}) {
+  const payload = buildSheetPayload(actor);
   const portrait = await buildPortrait(actor, { signal });
   if (portrait && portrait.hash !== previousPortraitHash) {
     payload.portraitHash = portrait.hash;

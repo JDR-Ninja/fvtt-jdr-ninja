@@ -79,8 +79,10 @@ test("a lookup item keeps only http(s) addresses and compares ids without case",
   assert.deepEqual(targetFromLookup({ id: "PC-1", name: "Aegis", campaignId: "CAMP", campaignName: "Althar",
     publicUrl: "https://www.jdr.ninja/atlas/campagne/w/c/personnage/aegis", workshopUrl: "javascript:alert(1)" }), {
     id: "pc-1", name: "Aegis", campaignId: "camp", campaignName: "Althar",
-    publicUrl: "https://www.jdr.ninja/atlas/campagne/w/c/personnage/aegis", workshopUrl: null });
+    publicUrl: "https://www.jdr.ninja/atlas/campagne/w/c/personnage/aegis", workshopUrl: null, managedBy: "foundry" });
   assert.equal(targetFromLookup({ id: "x", publicUrl: "not a url" }).publicUrl, null);
+  assert.equal(targetFromLookup({ id: "x", managedBy: "site" }).managedBy, "site");
+  assert.equal(targetFromLookup({ id: "x" }).managedBy, "foundry", "an older site names no manager: Foundry manages");
   assert.equal(idKey(" AbC "), "abc");
   assert.equal(idKey(42), "");
 });

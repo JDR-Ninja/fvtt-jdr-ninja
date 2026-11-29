@@ -2,7 +2,7 @@
  * Shared constants for Atlas Character Sync.
  */
 
-import { MODULE_ID, SETTINGS as ROOT_SETTINGS, DEFAULT_ORIGIN } from "../constants.js";
+import { MODULE_ID, SETTINGS as ROOT_SETTINGS } from "../constants.js";
 export { MODULE_ID };
 export const LEGACY_MODULE_ID = "jdr-ninja-atlas-sync";
 
@@ -57,22 +57,25 @@ export function isSyncableActor(actor, systemId = globalThis.game?.system?.id) {
   return syncableActorTypes(systemId).includes(actor?.type);
 }
 
-/** World-scope settings keys. */
+/**
+ * World-scope settings keys. Atlas has no credential setting: its requests use the account's token and address (the
+ * client settings `accountToken` and `accountOrigin`), and the Atlas world they write to is `worldId`.
+ */
 export const SETTINGS = {
-  token: ROOT_SETTINGS.atlasToken,
-  apiBaseUrl: ROOT_SETTINGS.atlasOrigin,
+  worldId: ROOT_SETTINGS.atlasWorldId,
   campaignId: ROOT_SETTINGS.atlasCampaignId,
   markCreatedAsClaimable: ROOT_SETTINGS.atlasMarkClaimable,
+  exclusions: ROOT_SETTINGS.atlasExclusions,
+  includeSecrets: ROOT_SETTINGS.atlasIncludeSecrets,
+  newArticleAccess: ROOT_SETTINGS.atlasNewArticleAccess,
+  liveJobId: ROOT_SETTINGS.atlasLiveJobId,
 };
-
-/** Default Atlas API origin. */
-export const DEFAULT_API_BASE_URL = DEFAULT_ORIGIN;
 
 /** Path of the actor flag bag that links an actor to its Atlas PC. */
 export const FLAG_LINK = "atlasLink";
 
-/** The `contractVersion` every push/create body carries. */
-export const CONTRACT_VERSION = 1;
+/** The `contractVersion` of the Atlas envelope, and the one every push/create/lookup body carries. */
+export const CONTRACT_VERSION = 2;
 
 /** The most character ids one lookup request may carry; the window splits a longer list. */
 export const LOOKUP_BATCH = 200;
@@ -96,22 +99,28 @@ export const PORTRAIT_OUTCOME = {
 };
 
 /**
- * Machine status codes. The module owns the localized string for each
- * (see lang/*.json `JDRNINJA.atlas.status.<CODE>`); the server never localizes. The first
- * ten come from the server's envelope; the others are set by the module itself, for a request that
- * never reached the server or came back without the envelope (NETWORK_ERROR, REQUEST_TOO_LARGE,
- * SERVER_ERROR) and for its own guards.
+ * Machine status codes the GM can be told about. The module owns the localized string for each
+ * (see lang/*.json `JDRNINJA.atlas.status.<CODE>`, or `STATUS_TEXT` below); the server never localizes. Some come
+ * from the server's envelope (the API contract's table); the others are set by the module itself, for a request that
+ * never reached the server or came back without the envelope (NETWORK_ERROR, REQUEST_TOO_LARGE, SERVER_ERROR) and for
+ * its own guards. The codes of the article sync that are not sentences (they are states or follow-ups) are in
+ * `SYNC_STATUS`.
  */
 export const STATUS = {
   OK: "OK",
   INVALID_TOKEN: "INVALID_TOKEN",
-  TOKEN_REVOKED: "TOKEN_REVOKED",
+  WRONG_DEVICE_KIND: "WRONG_DEVICE_KIND",
   TIER_REQUIRED: "TIER_REQUIRED",
+  WORLD_NOT_FOUND: "WORLD_NOT_FOUND",
   CAMPAIGN_NOT_FOUND: "CAMPAIGN_NOT_FOUND",
   CHARACTER_NOT_FOUND: "CHARACTER_NOT_FOUND",
+  CHARACTER_MANAGED_ON_SITE: "CHARACTER_MANAGED_ON_SITE",
+  TOO_LARGE: "TOO_LARGE",
   RATE_LIMITED: "RATE_LIMITED",
   VALIDATION_FAILED: "VALIDATION_FAILED",
+  SECRET_NOT_ALLOWED: "SECRET_NOT_ALLOWED",
   LIMIT_REACHED: "LIMIT_REACHED",
+  MODULE_OUTDATED: "MODULE_OUTDATED",
   TOO_MANY_REQUESTS: "TOO_MANY_REQUESTS",
   NETWORK_ERROR: "NETWORK_ERROR",
   REQUEST_TOO_LARGE: "REQUEST_TOO_LARGE",
@@ -121,11 +130,44 @@ export const STATUS = {
   GM_REQUIRED: "GM_REQUIRED",
   OPERATION_CANCELLED: "OPERATION_CANCELLED",
   SYNC_IN_PROGRESS: "SYNC_IN_PROGRESS",
+  /** Set by the module: no Atlas world is chosen yet for this Foundry world. */
+  WORLD_REQUIRED: "WORLD_REQUIRED",
+  /** Set by the module: the account owns no Atlas world. */
+  NO_WORLD: "NO_WORLD",
 };
+
+/**
+ * The codes of the 0.7.0 contract that the article sync reads as states or follow-ups, not as sentences of
+ * `atlas.status`: the engine (not this lot) decides what each does. They pass through `atlasRequest` unchanged.
+ */
+export const SYNC_STATUS = {
+  UNCHANGED: "UNCHANGED",
+  QUEUED: "QUEUED",
+  ARTICLE_NOT_FOUND: "ARTICLE_NOT_FOUND",
+  ARTICLE_CONFLICT: "ARTICLE_CONFLICT",
+  WORLD_READ_ONLY: "WORLD_READ_ONLY",
+  JOB_ALREADY_RUNNING: "JOB_ALREADY_RUNNING",
+  BULK_COOLDOWN: "BULK_COOLDOWN",
+};
+
+/**
+ * A status whose sentence is an existing string of another group, so no `atlas.status.<CODE>` twin exists. An
+ * unknown world and a world the account does not own are one answer (no existence leak): it reads as the owner rule.
+ */
+export const STATUS_TEXT = Object.freeze({
+  MODULE_OUTDATED: "JDRNINJA.status.moduleOutdated",
+  WORLD_NOT_FOUND: "JDRNINJA.sync.blocked.notOwner",
+  NO_WORLD: "JDRNINJA.sync.noWorld",
+  WORLD_REQUIRED: "JDRNINJA.sync.header.pickWorld",
+  WRONG_DEVICE_KIND: "JDRNINJA.notice.reconnectAccount",
+  CHARACTER_MANAGED_ON_SITE: "JDRNINJA.sync.characters.managedOnSiteHint",
+  SECRET_NOT_ALLOWED: "JDRNINJA.sync.refusal.secretNotAllowed",
+  TOO_LARGE: "JDRNINJA.atlas.error.TOO_LARGE",
+});
 
 /** Localizes an API status code via the module's lang files. */
 export function localizeStatus(code) {
-  const key = `JDRNINJA.atlas.status.${code}`;
+  const key = STATUS_TEXT[code] ?? `JDRNINJA.atlas.status.${code}`;
   const translated = game.i18n.localize(key);
   // Fall back to a generic message if a new server code has no string yet.
   return translated === key ? game.i18n.localize("JDRNINJA.atlas.status.UNKNOWN") : translated;

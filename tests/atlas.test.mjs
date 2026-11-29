@@ -16,11 +16,10 @@ class App {
 class ForcedDeletion {}
 globalThis.foundry = { applications: { api: { ApplicationV2: App, HandlebarsApplicationMixin: base => base } },
   data: { operators: { ForcedDeletion } } };
-const { AtlasSyncApp, rowStatus, connectionStatus } = await import("../scripts/atlas/sync-app.js");
+const { AtlasSyncApp } = await import("../scripts/atlas/sync-app.js");
 const { refreshAtlasIntegration, atlasContextOptions, renderAtlasButton } = await import("../scripts/atlas/integration.js");
 const { formatMoment } = await import("../scripts/ui/format.js");
 const { shortcutButton } = await import("../scripts/ui/directory.js");
-const { PILL_ICONS, PROGRESS_ICON } = await import("../scripts/ui/states.js");
 const originalFetch = globalThis.fetch;
 const copy = JSON.parse(await readFile(new URL("../lang/fr.json", import.meta.url), "utf8"));
 let settings, actors, requests, notices;
@@ -54,7 +53,7 @@ function directoryEntry(id) { return Object.assign(new HTMLElement(), { dataset:
 function contextEntry() {
   const options = [];
   atlasContextOptions(null, options);
-  assert.equal(options.length, 1);
+  assert.equal(options.length, 2, "the sync entry, then « Ouvrir dans Atlas » for a linked character");
   return options[0];
 }
 
@@ -73,8 +72,8 @@ function serve(pc, image, answer) {
 const portraitTooLarge = copy["JDRNINJA.atlas.notify.portraitTooLarge"].replace("{size}", "2");
 
 beforeEach(() => {
-  settings = new Map([["atlasEnabled", true], ["atlasToken", "fixture-atlas-token"],
-    ["atlasOrigin", "https://www.jdr.ninja"], ["atlasCampaignId", "campaign"], ["atlasMarkClaimable", false]]);
+  settings = new Map([["atlasEnabled", true], ["accountToken", "fixture-account-token"],
+    ["accountOrigin", "https://www.jdr.ninja"], ["atlasWorldId", "world-1"], ["atlasCampaignId", "campaign"], ["atlasMarkClaimable", false]]);
   actors = new Map(); requests = []; notices = [];
   game = globalThis.game = {
     user: { isGM: true }, modules: new Map(), system: { id: "dnd5e", version: "5.3.0", title: "D&D 5e" },
@@ -107,7 +106,7 @@ test("disabled integration, player access, unsupported systems, and the old modu
     assert.equal((await pushActor(pc)).ok, false, mode);
     assert.equal((await createActor(pc, "campaign", false)).ok, false, mode);
     assert.equal((await AtlasApi.campaigns()).ok, false, mode);
-    assert.equal(AtlasSyncApp.open(), null, mode);
+    if (mode === "player") assert.equal(AtlasSyncApp.open(), null, mode);
     assert.equal(contextEntry().visible(directoryEntry(pc.id)), false, mode);
   }
   assert.equal(requests.length, 0);
@@ -161,7 +160,7 @@ test("the Actors directory offers Atlas only to a GM who can sync now, never as 
   assert.equal(button.className, "jdr-ninja-atlas-open jn-directory-button"); assert.notEqual(button.disabled, true);
   assert.equal(contextEntry().visible(directoryEntry(pc.id)), true);
   for (const mode of ["disabled", "player", "legacy", "system", "token"]) {
-    settings.set("atlasEnabled", mode !== "disabled"); settings.set("atlasToken", mode === "token" ? "" : "fixture-atlas-token");
+    settings.set("atlasEnabled", mode !== "disabled"); settings.set("accountToken", mode === "token" ? "" : "fixture-account-token");
     game.user.isGM = mode !== "player";
     game.modules = new Map(mode === "legacy" ? [["jdr-ninja-atlas-sync", { active: true }]] : []);
     game.system = { id: mode === "system" ? "swade" : "dnd5e", version: "5.3.0" };
@@ -175,7 +174,7 @@ test("the Actors directory offers Atlas only to a GM who can sync now, never as 
   }
 });
 
-test("the Atlas shortcut is an icon, a short label and the full title as tooltip, in the shared row of the header", () => {
+test("the Atlas shortcut is an icon with the full title as hint, in the shared thin row of the header", async () => {
   globalThis.document = { createElement: tag => new FakeNode(tag) };
   const view = directory();
   renderAtlasButton(null, view.html);
@@ -186,13 +185,15 @@ test("the Atlas shortcut is an icon, a short label and the full title as tooltip
   assert.equal(button.type, "button");
   assert.equal(button.attributes.get("data-tooltip"), copy["JDRNINJA.atlas.app.title"]);
   assert.equal(button.attributes.get("aria-label"), copy["JDRNINJA.atlas.app.title"]);
-  const [icon, label] = button.children;
+  const row = view.actions.children[2];
+  assert.equal(row.attributes.get("data-label"), copy["JDRNINJA.directory.row"], "the row says whose buttons these are");
+  assert.equal(row.attributes.get("role"), "group");
+  const [icon, ...more] = button.children;
   assert.equal(icon.className, "fa-solid fa-globe");
   assert.equal(icon.attributes.get("aria-hidden"), "true");
-  assert.equal(label.textContent, copy["JDRNINJA.atlas.app.openButton"]);
-  assert(label.textContent.length < copy["JDRNINJA.atlas.app.title"].length, "the visible label is the short one");
+  assert.equal(more.length, 0, "no visible label, and no count while nothing waits");
   // The button is the one the shared directory helper builds, not a copy of it.
-  const shared = shortcutButton({ className: "jdr-ninja-atlas-open", icon: "fa-solid fa-globe", label: label.textContent,
+  const shared = shortcutButton({ className: "jdr-ninja-atlas-open", icon: "fa-solid fa-globe",
     title: copy["JDRNINJA.atlas.app.title"], onClick() {} });
   assert.deepEqual([button.className, button.type, [...button.attributes], button.children.map(node => [node.tagName, node.className, node.textContent])],
     [shared.className, shared.type, [...shared.attributes], shared.children.map(node => [node.tagName, node.className, node.textContent])]);
@@ -203,9 +204,11 @@ test("the Atlas shortcut is an icon, a short label and the full title as tooltip
   // The click opens the window.
   const open = AtlasSyncApp.open;
   let opened = 0;
-  AtlasSyncApp.open = () => { opened++; };
-  try { button.listeners.get("click")(); } finally { AtlasSyncApp.open = open; }
+  let options = null;
+  AtlasSyncApp.open = given => { opened++; options = given; };
+  try { await button.listeners.get("click")(); } finally { AtlasSyncApp.open = open; }
   assert.equal(opened, 1);
+  assert.deepEqual(options, { section: "characters" }, "from Actors the window opens on « Personnages »");
 });
 
 test("the Atlas shortcut joins a row the creature shortcuts made first, and stays ahead of them", () => {
@@ -275,104 +278,6 @@ test("a sync date follows Foundry's language, short and without seconds, and an 
   assert.match(formatMoment(moment, "not_a_locale", { timeZone: "UTC" }), /2026/);
 });
 
-test("pill levels: a row follows its link, the header follows the connection with the shared level icons", () => {
-  assert.deepEqual(rowStatus({ linked: false, synced: false }), { state: "unlinked", level: "neutral", icon: "fa-link-slash" });
-  assert.deepEqual(rowStatus({ linked: false, synced: true }), { state: "unlinked", level: "neutral", icon: "fa-link-slash" });
-  assert.deepEqual(rowStatus({ linked: true, synced: false }), { state: "linked", level: "info", icon: "fa-link" });
-  assert.deepEqual(rowStatus({ linked: true, synced: true }), { state: "synced", level: "success", icon: PILL_ICONS.success });
-  assert.deepEqual(connectionStatus({ connected: true, loading: false, failed: false }), { state: "connected", level: "success", icon: PILL_ICONS.success });
-  assert.equal(connectionStatus({ connected: true, loading: true, failed: true }).state, "connected");
-  assert.deepEqual(connectionStatus({ connected: false, loading: true, failed: false }), { state: "loading", level: "info", icon: PROGRESS_ICON });
-  assert.deepEqual(connectionStatus({ connected: false, loading: false, failed: true }), { state: "disconnected", level: "error", icon: PILL_ICONS.error });
-  assert.deepEqual(connectionStatus({ connected: false, loading: false, failed: false }), { state: "disconnected", level: "neutral", icon: PILL_ICONS.neutral });
-});
-
-/** The window's context for a world with one synced, one linked-but-never-synced and one unlinked character. */
-async function windowContext({ data, messages = () => {} } = {}) {
-  const synced = actor("synced");
-  synced.flags["jdr-ninja"].atlasLink.syncedAtUtc = "2026-10-08T19:30:00Z";
-  const waiting = actor("waiting");
-  const free = actor("free");
-  delete free.flags["jdr-ninja"].atlasLink;
-  const app = new AtlasSyncApp();
-  app._data = data ?? { loading: false, error: null, campaigns: [{ id: "campaign", name: "Campaign", characterCount: 3 }],
-    whoami: { world: { name: "The Sunken Crown" }, tier: { allowed: true } } };
-  messages(app, { synced, waiting, free });
-  return { app, context: await app._prepareContext(), synced, waiting, free };
-}
-
-test("each row's pill, date and message come from its link and its last sync result", async () => {
-  const { app, context, synced, waiting, free } = await windowContext({ messages: (app, { synced, waiting }) => {
-    app._recordRowResult(waiting, { ok: false, status: "NETWORK_ERROR", body: {} });
-    app._recordRowResult(synced, { ok: true, portraitNotice: "TOO_LARGE" });
-  } });
-  const row = actor => context.rows.find(candidate => candidate.actorId === actor.id);
-  assert.deepEqual([row(synced).status.state, row(synced).status.level], ["synced", "success"]);
-  assert.equal(row(synced).status.label, copy["JDRNINJA.atlas.row.synced"]);
-  assert.equal(row(synced).syncedLabel, formatMoment("2026-10-08T19:30:00Z", undefined));
-  assert.equal(row(synced).error, portraitTooLarge);
-  assert.equal(row(synced).errorLevel, "warning");
-  assert.deepEqual([row(waiting).status.state, row(waiting).status.level], ["linked", "info"]);
-  assert.equal(row(waiting).status.label, copy["JDRNINJA.atlas.row.linked"]);
-  assert.equal(row(waiting).syncedLabel, null);
-  assert.equal(row(waiting).error, copy["JDRNINJA.atlas.status.NETWORK_ERROR"]);
-  assert.equal(row(waiting).errorLevel, "error");
-  assert.deepEqual([row(free).status.state, row(free).status.level], ["unlinked", "neutral"]);
-  assert.equal(row(free).status.label, copy["JDRNINJA.atlas.row.unlinked"]);
-  assert.equal(row(free).error, null);
-  // A clean result, a successful unlink or a reload drops the message and its level together.
-  app._recordRowResult(waiting, { ok: true });
-  app._forgetRowMessages(synced.id);
-  assert.equal(app._syncErrors.size, 0); assert.equal(app._syncLevels.size, 0);
-  app._recordRowResult(free, { ok: false, status: "NETWORK_ERROR", body: {} });
-  app._forgetRowMessages();
-  assert.equal(app._syncErrors.size, 0); assert.equal(app._syncLevels.size, 0);
-});
-
-test("the header has no pill once connected; it shows the world, a loading pill while loading and an error pill on failure", async () => {
-  const label = key => copy[key];
-  const connected = (await windowContext()).context;
-  assert.equal(connected.connection, null, "connected is the normal state: no pill");
-  assert.equal(connected.worldName, "The Sunken Crown");
-  const loading = (await windowContext({ data: { loading: true, whoami: null, campaigns: [], error: null } })).context;
-  assert.deepEqual([loading.connection.level, loading.connection.icon, loading.connection.label],
-    ["info", PROGRESS_ICON, label("JDRNINJA.atlas.app.loading")]);
-  const failed = (await windowContext({ data: { loading: false, whoami: null, campaigns: [], error: "INVALID_TOKEN" } })).context;
-  assert.deepEqual([failed.connection.level, failed.connection.icon, failed.connection.label],
-    ["error", PILL_ICONS.error, label("JDRNINJA.status.disconnected")]);
-  assert.equal(failed.error, label("JDRNINJA.atlas.status.INVALID_TOKEN"), "the failure keeps its message");
-  assert.equal(failed.worldName, "");
-});
-
-test("opening the window shows the loading pill, then the error pill and the message when the request fails", async () => {
-  const source = await readFile(new URL("../templates/atlas-sync.hbs", import.meta.url), "utf8");
-  const handlebars = Handlebars.create();
-  handlebars.registerHelper("localize", key => copy[key] ?? key);
-  /** A fresh window as `open()` leaves it, and every rendering of it while its data loads. */
-  const opened = async () => {
-    const shown = [], app = new AtlasSyncApp();
-    app.render = async () => { app.rendered = true; shown.push(handlebars.compile(source)(await app._prepareContext())); return app; };
-    await app.loadData();
-    return shown;
-  };
-  const header = html => html.match(/<header class="jn-atlas-header">[\s\S]*?<\/header>/)[0];
-  globalThis.fetch = async () => reply({ status: "INVALID_TOKEN" }, 401);
-  const shown = await opened();
-  assert.equal(shown.length, 2, "one render when the load starts, one when it ends");
-  assert(header(shown[0]).includes("jn-pill--info") && header(shown[0]).includes("fa-spinner fa-spin"));
-  assert(header(shown[0]).includes(copy["JDRNINJA.atlas.app.loading"]));
-  assert(header(shown[1]).includes("jn-pill--error"));
-  assert(header(shown[1]).includes(copy["JDRNINJA.status.disconnected"]));
-  assert(shown[1].includes(Handlebars.escapeExpression(copy["JDRNINJA.atlas.status.INVALID_TOKEN"])), "the failure keeps its message");
-  // A successful load takes the pill away and leaves the world, the system and the refresh button.
-  globalThis.fetch = async url => reply(url.endsWith("/whoami") ? { status: "OK", world: { name: "The Sunken Crown" }, tier: { allowed: true } }
-    : { status: "OK", items: [] });
-  const [starting, connected] = await opened();
-  assert(header(starting).includes("jn-pill--info"));
-  assert(!header(connected).includes("jn-pill"), "no connected pill");
-  assert(header(connected).includes('<span class="jn-atlas-world">The Sunken Crown</span>'));
-  assert(header(connected).includes('data-action="refresh"'));
-});
 
 test("the context-menu entry exists from the first render and follows the switch, the GM role and the actor type", async () => {
   settings.set("atlasEnabled", false);
@@ -396,7 +301,7 @@ test("the context-menu entry exists from the first render and follows the switch
 
   await entry.onClick({}, directoryEntry(pc.id));
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, "https://www.jdr.ninja/api/foundry/v1/atlas/characters/atlas-menu");
+  assert.equal(requests[0].url, "https://www.jdr.ninja/api/foundry/v1/atlas/worlds/world-1/characters/atlas-menu");
   assert.deepEqual(notices, [copy["JDRNINJA.atlas.notify.synced"]]);
 });
 
@@ -405,11 +310,11 @@ test("a successful legacy-linked sync preserves the link and promotes its metada
   const result = await pushActor(pc);
   assert.equal(result.ok, true);
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, "https://www.jdr.ninja/api/foundry/v1/atlas/characters/atlas-legacy");
-  assert.equal(requests[0].options.headers.Authorization, "Bearer fixture-atlas-token");
+  assert.equal(requests[0].url, "https://www.jdr.ninja/api/foundry/v1/atlas/worlds/world-1/characters/atlas-legacy");
+  assert.equal(requests[0].options.headers.Authorization, "Bearer fixture-account-token");
   assert.equal(requests[0].options.credentials, "omit");
   const payload = JSON.parse(requests[0].options.body);
-  assert.equal(payload.contractVersion, 1);
+  assert.equal(payload.contractVersion, 2);
   assert.equal(payload.systemSlug, "dnd5e-compatible");
   assert.equal(payload.sourceSystemId, "dnd5e");
   assert.equal(pc.flags["jdr-ninja"].atlasLink.atlasCharacterId, "atlas-legacy");
@@ -500,50 +405,7 @@ test("a 2 MiB portrait, the size the message promises, still fits under the cap 
   assert.equal(getLink(pc).portraitHash, body.portraitHash);
 });
 
-test("creation leaves a too-large portrait out too, and the window row and notifications say so", async () => {
-  const pc = actor("create-big");
-  delete pc.flags["jdr-ninja"].atlasLink;
-  pc.img = "portraits/create-big.webp";
-  const posted = serve(pc, new Uint8Array(3 * 1024 * 1024).fill(1),
-    () => reply({ status: "OK", id: "created-big", portrait: "unchanged" }));
-  const app = new AtlasSyncApp();
-  app._data.campaigns = [{ id: "campaign" }];
-  await app._onCreate(null, { closest: () => ({ dataset: { actorId: pc.id } }) });
-  assert.equal(posted.length, 1);
-  assert.equal("portraitBase64" in JSON.parse(posted[0]), false);
-  assert.equal(JSON.parse(posted[0]).name, pc.name);
-  assert.equal(getLink(pc).atlasCharacterId, "created-big");
-  assert.equal(getLink(pc).portraitHash, null);
-  assert.equal(app._syncErrors.get(pc.id), portraitTooLarge);
-  assert.deepEqual(notices, [copy["JDRNINJA.atlas.notify.created"], portraitTooLarge]);
 
-  // A later sync with a lighter image sends it and clears the row warning.
-  notices.length = 0;
-  serve(pc, new Uint8Array(1024).fill(2), () => reply({ status: "OK", portrait: "updated" }));
-  await app._onSync(null, { closest: () => ({ dataset: { actorId: pc.id } }) });
-  assert.equal(app._syncErrors.has(pc.id), false);
-  assert.match(getLink(pc).portraitHash, /^[0-9a-f]{64}$/);
-  assert.deepEqual(notices, [copy["JDRNINJA.atlas.notify.synced"]]);
-});
-
-test("a batch names the characters whose portrait was left out, beside the usual summary", async () => {
-  const big = actor("batch-big");
-  big.img = "portraits/batch-big.png";
-  actor("batch-plain");
-  const image = new Uint8Array(2.5 * 1024 * 1024).fill(9);
-  globalThis.fetch = async (url, options) => {
-    requests.push({ url, options });
-    return url === big.img ? new Response(image) : reply({ status: "OK", portrait: "unchanged" });
-  };
-  const app = new AtlasSyncApp();
-  app.rendered = true;
-  await app._onSyncAll();
-  assert.equal(app._syncErrors.get(big.id), portraitTooLarge);
-  assert.equal(app._syncErrors.has("batch-plain"), false);
-  const format = (key, values) => copy[`JDRNINJA.atlas.notify.${key}`].replace(/\{(\w+)\}/g, (_, name) => values[name]);
-  assert(notices.includes(format("batchDone", { ok: 2, failed: 0 })));
-  assert(notices.includes(format("batchPortraitTooLarge", { count: 1, names: big.name, size: 2 })));
-});
 
 test("after linking to an existing character, an image Atlas already holds is recorded and not sent again", async () => {
   const pc = actor("relinked");
@@ -635,29 +497,6 @@ test("disabling also aborts portrait loading and releases the actor for a later 
   assert.equal((await pushActor(pc)).ok, true);
 });
 
-test("reopening after a settings change uses a fresh window while the cancelled load finishes", async () => {
-  const releases = [];
-  globalThis.fetch = async () => new Promise(resolve => { releases.push(resolve); });
-  const previous = AtlasSyncApp.instance = new AtlasSyncApp();
-  const loading = previous.loadData();
-  await new Promise(resolve => setImmediate(resolve));
-  settings.set("atlasEnabled", false);
-  refreshAtlasIntegration();
-  settings.set("atlasEnabled", true);
-  const current = AtlasSyncApp.open();
-  assert.notEqual(current, previous);
-  assert.equal(previous._closed, true);
-  await new Promise(resolve => setImmediate(resolve));
-  releases[1](reply({ status: "OK", tier: { allowed: false }, world: { name: "Current world" } }));
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(current._data.whoami.world.name, "Current world");
-  // Native fetch rejects on abort; deliberately finish the old request late instead.
-  releases[0](reply({ status: "OK", tier: { allowed: false }, world: { name: "Previous world" } }));
-  await loading;
-  assert.equal(current._data.whoami.world.name, "Current world");
-  assert.equal(previous.rendered, false);
-  await current.close();
-});
 
 test("repeated clicks cannot post the same actor concurrently", async () => {
   const pc = actor("duplicate");
@@ -671,44 +510,14 @@ test("repeated clicks cannot post the same actor concurrently", async () => {
   assert.equal(requests.length, 1);
 });
 
-test("batch sync stops before the next actor when integration is disabled", async () => {
-  const first = actor("first");
-  actor("second");
-  const setFlag = first.setFlag;
-  first.setFlag = async (...args) => { await setFlag(...args); settings.set("atlasEnabled", false); refreshAtlasIntegration(); };
-  const app = new AtlasSyncApp();
-  app.rendered = true;
-  await app._onSyncAll();
-  assert.equal(requests.length, 1);
-  assert.equal(getLink(actors.get("second")).syncedAtUtc, undefined);
-  assert(notices.includes(copy["JDRNINJA.atlas.status.OPERATION_CANCELLED"]));
-});
 
-test("link picker follows pagination and escapes character names", async () => {
-  const pc = actor("picker");
-  delete pc.flags["jdr-ninja"].atlasLink;
-  const app = new AtlasSyncApp();
-  app._data.campaigns = [{ id: "campaign" }];
-  globalThis.fetch = async url => {
-    requests.push(url);
-    return reply({ status: "OK", total: 201, items: url.includes("page=1&")
-      ? Array.from({ length: 200 }, (_, i) => ({ id: `pc-${i}`, name: `Character ${i}` }))
-      : [{ id: "pc-200", name: "<img src=x onerror=fixture()>" }] });
-  };
-  foundry.applications.api.DialogV2 = { prompt: async options => {
-    assert(!options.content.includes("<img")); assert(options.content.includes("&lt;img")); return "pc-200";
-  } };
-  await app._onLink(null, { closest: () => ({ dataset: { actorId: pc.id } }) });
-  assert.equal(requests.length, 2);
-  assert.equal(getLink(pc).atlasCharacterId, "pc-200");
-});
 
 /** Answers whoami, campaigns and the lookup the way the site does; `lookup` returns the lookup's reply. */
 function serveWindow(lookup) {
   const lookups = [];
   globalThis.fetch = async (url, options) => {
     requests.push({ url, options });
-    if (url.endsWith("/whoami")) return reply({ status: "OK", world: { name: "The Sunken Crown" }, tier: { allowed: true } });
+    if (url.endsWith("/worlds")) return reply({ status: "OK", contractVersion: 2, items: [{ id: "world-1", title: "The Sunken Crown", canSync: true }] });
     if (url.endsWith("/campaigns")) return reply({ status: "OK", items: [{ id: "campaign", name: "Campaign", characterCount: 2 }] });
     if (url.endsWith("/characters/lookup")) { lookups.push(JSON.parse(options.body)); return lookup(); }
     return reply({ status: "OK", syncedAtUtc: "2026-10-03T12:00:00Z", portrait: "unchanged" });
@@ -716,224 +525,8 @@ function serveWindow(lookup) {
   return lookups;
 }
 
-test("each linked row names its Atlas character and campaign, links its two pages, and warns about copies and stray links", async () => {
-  actor("here");
-  const copied = actor("copied");
-  copied.flags["jdr-ninja"].atlasLink.atlasCharacterId = "atlas-here";
-  actor("elsewhere");
-  actor("gone");
-  const free = actor("free");
-  delete free.flags["jdr-ninja"].atlasLink;
-  const publicUrl = "https://www.jdr.ninja/atlas/campagne/althar/la-cour/personnage/aegis";
-  const workshopUrl = "https://www.jdr.ninja/atlas/atelier/monde/w/campagne/campaign/personnage/p";
-  const lookups = serveWindow(() => reply({ status: "OK", items: [
-    { id: "ATLAS-HERE", name: "Aegis", campaignId: "campaign", campaignName: "La Cour", publicUrl, workshopUrl },
-    { id: "atlas-elsewhere", name: "Brann", campaignId: "old", campaignName: "Old <campaign>", publicUrl: "javascript:alert(1)" },
-  ] }));
-  const app = new AtlasSyncApp();
-  app.rendered = true;
-  await app.loadData();
-  assert.deepEqual(lookups, [{ contractVersion: 1, ids: ["atlas-here", "atlas-elsewhere", "atlas-gone"] }], "one lookup, no duplicate id");
-  const context = await app._prepareContext();
-  const row = id => context.rows.find(candidate => candidate.actorId === id);
-  const texts = id => row(id).warnings.map(warning => warning.text);
-  assert.deepEqual(row("here").target, { id: "atlas-here", name: "Aegis", campaignId: "campaign", campaignName: "La Cour",
-    publicUrl, workshopUrl });
-  assert.equal(row("here").scope, "campaign");
-  assert.deepEqual(texts("here"), [copy["JDRNINJA.atlas.target.shared"].replace("{names}", "Character copied")]);
-  assert.deepEqual(texts("copied"), [copy["JDRNINJA.atlas.target.shared"].replace("{names}", "Character here")]);
-  assert.equal(row("elsewhere").scope, "other");
-  assert.equal(row("elsewhere").target.publicUrl, null, "only http(s) addresses become links");
-  assert.deepEqual(texts("elsewhere"), [copy["JDRNINJA.atlas.target.otherCampaign"].replace("{campaign}", "Old <campaign>")]);
-  assert.equal(row("gone").scope, "other");
-  assert.deepEqual(row("gone").warnings, [{ level: "error", text: copy["JDRNINJA.atlas.target.missing"] }]);
-  assert.deepEqual([row("free").scope, row("free").target, row("free").warnings], ["unlinked", null, []]);
 
-  const source = await readFile(new URL("../templates/atlas-sync.hbs", import.meta.url), "utf8");
-  const handlebars = Handlebars.create();
-  handlebars.registerHelper("localize", key => copy[key] ?? key);
-  const html = handlebars.compile(source)(context);
-  assert(html.includes(`href="${publicUrl}"`) && html.includes(`href="${workshopUrl}"`));
-  assert.equal([...html.matchAll(/target="_blank" rel="noopener noreferrer"/g)].length, 4,
-    "the two rows on Aegis each link its two pages, in a new tab; Brann's unsafe address gives none");
-  assert(!html.includes("javascript:"));
-  assert(html.includes("Old &lt;campaign&gt;") && !html.includes("Old <campaign>"));
-  assert(html.includes('class="notice notice-error"'), "a gone character is an error");
-  for (const hook of ['data-control="search"', 'data-control="scope"']) assert(html.includes(hook), hook);
-  assert(!html.includes('data-control="folder"'), "no folder on any actor: no folder filter");
-});
 
-test("a site without the lookup leaves the rows as they were: no Atlas line, no warning, no error", async () => {
-  actor("here");
-  serveWindow(() => new Response("Not found", { status: 404 }));
-  const app = new AtlasSyncApp();
-  app.rendered = true;
-  await app.loadData();
-  assert.equal(app._data.error, null);
-  const [row] = (await app._prepareContext()).rows;
-  assert.deepEqual([row.target, row.warnings, row.scope], [null, [], "campaign"]);
-});
 
-test("« Sync all » syncs only the linked characters the filters show, and its label and count follow the filters", async () => {
-  actor("alpha");
-  actor("beta");
-  const free = actor("gamma");
-  delete free.flags["jdr-ninja"].atlasLink;
-  const players = { id: "players", name: "Players", ancestors: [] };
-  actors.get("beta").folder = players;
-  const app = new AtlasSyncApp();
-  app.rendered = true;
-  const all = await app._prepareContext();
-  assert.deepEqual([all.filtersActive, all.syncCount], [false, 2]);
-  assert.deepEqual(all.filters.folders.map(folder => [folder.id, folder.selected]),
-    [["all", true], ["players", false], ["none", false]]);
 
-  app._filters = { ...app._filters, query: "ALP" };
-  const narrowed = await app._prepareContext();
-  assert.deepEqual([narrowed.filtersActive, narrowed.syncCount], [true, 1]);
-  assert.deepEqual(narrowed.rows.filter(row => !row.hidden).map(row => row.actorId), ["alpha"]);
-  await app._onSyncAll();
-  assert.deepEqual(requests.map(request => new URL(request.url).pathname), ["/api/foundry/v1/atlas/characters/atlas-alpha"]);
 
-  requests.length = 0;
-  app._filters = { query: "", scope: "all", folder: "players" };
-  assert.equal((await app._prepareContext()).syncCount, 1);
-  app._filters = { query: "", scope: "unlinked", folder: "all" };
-  const unlinked = await app._prepareContext();
-  assert.deepEqual([unlinked.syncCount, unlinked.filteredEmpty], [0, false]);
-  await app._onSyncAll();
-  assert.equal(requests.length, 0);
-  assert(notices.includes(copy["JDRNINJA.atlas.notify.nothingLinked"]));
-  app._filters = { query: "nobody", scope: "all", folder: "all" };
-  assert.equal((await app._prepareContext()).filteredEmpty, true);
-});
-
-test("typing in the search hides rows in place and updates the footer, without redrawing the window", () => {
-  const app = new AtlasSyncApp();
-  const rows = [
-    { dataset: { actorId: "a", search: "aegis", scope: "campaign", folder: "none", linked: "true" }, hidden: false },
-    { dataset: { actorId: "b", search: "brann", scope: "other", folder: "none", linked: "true" }, hidden: false },
-    { dataset: { actorId: "c", search: "cyra", scope: "unlinked", folder: "none", linked: "false" }, hidden: false },
-  ];
-  const labels = [{ dataset: { syncLabel: "all" }, hidden: false }, { dataset: { syncLabel: "shown" }, hidden: true }];
-  const count = { textContent: "2" }, empty = { hidden: true };
-  app.element = {
-    querySelectorAll: selector => selector.startsWith(".jn-atlas-row") ? rows : selector === "[data-sync-label]" ? labels : [],
-    querySelector: selector => ({ "[data-sync-count]": count, "[data-filter-empty]": empty })[selector] ?? null,
-  };
-  let redraws = 0;
-  app.render = async () => { redraws++; };
-  app._filters = { ...app._filters, query: "AE" };
-  app._applyFilters();
-  assert.deepEqual(rows.map(row => row.hidden), [false, true, true]);
-  assert.deepEqual(labels.map(label => label.hidden), [true, false], "the footer now names the shown characters");
-  assert.deepEqual([count.textContent, empty.hidden], ["1", true]);
-  app._filters = { ...app._filters, query: "zzz" };
-  app._applyFilters();
-  assert.deepEqual([count.textContent, empty.hidden], ["0", false]);
-  app._filters = { query: "", scope: "all", folder: "all" };
-  app._applyFilters();
-  assert.deepEqual(rows.map(row => row.hidden), [false, false, false]);
-  assert.deepEqual(labels.map(label => label.hidden), [false, true]);
-  assert.equal(count.textContent, "2");
-  assert.equal(redraws, 0);
-});
-
-test("the Atlas template renders its actions and escapes actor data in all five languages", async () => {
-  const source = await readFile(new URL("../templates/atlas-sync.hbs", import.meta.url), "utf8");
-  for (const locale of ["fr", "en", "es", "de", "it"]) {
-    const strings = JSON.parse(await readFile(new URL(`../lang/${locale}.json`, import.meta.url), "utf8"));
-    const handlebars = Handlebars.create();
-    handlebars.registerHelper("localize", key => strings[key] ?? key);
-    const html = handlebars.compile(source)({ connected: true, canWrite: true, hasCampaign: true, tierAllowed: true,
-      campaigns: [{ id: "campaign", name: "Campaign", count: 1 }],
-      rows: [{ actorId: "linked", name: "<img src=x>", linked: true }, { actorId: "new", name: "New" }] });
-    assert(!html.includes("JDRNINJA"), locale);
-    assert(!html.includes("<img src=x>"));
-    assert(html.includes("&lt;img"));
-    for (const action of html.matchAll(/data-action="(\w+)"/g)) assert.equal(typeof AtlasSyncApp.DEFAULT_OPTIONS.actions[action[1]], "function");
-  }
-});
-
-/** The tags of one kind that carry a class, e.g. `button` with `bright`. */
-const tagsWithClass = (html, tag, name) => [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>`, "g"))]
-  .map(match => match[0]).filter(opening => new RegExp(`class="[^"]*\\b${name}\\b`).test(opening));
-
-test("the Atlas window is a layout of header, controls, a card per character and one primary action in the footer", async () => {
-  const source = await readFile(new URL("../templates/atlas-sync.hbs", import.meta.url), "utf8");
-  for (const locale of ["fr", "en", "es", "de", "it"]) {
-    const strings = JSON.parse(await readFile(new URL(`../lang/${locale}.json`, import.meta.url), "utf8"));
-    game.i18n.localize = key => strings[key] ?? key; game.i18n.lang = locale;
-    const handlebars = Handlebars.create();
-    handlebars.registerHelper("localize", key => strings[key] ?? key);
-    const { context, synced, waiting, free } = await windowContext({ messages: (app, { waiting }) => {
-      app._recordRowResult(waiting, { ok: false, status: "NETWORK_ERROR", body: {} });
-    } });
-    const html = handlebars.compile(source)(context);
-    assert(!html.includes("JDRNINJA"), locale);
-    // Structure: one root layout, a scrolling list, a footer; no fieldset and no loose button bars.
-    assert.match(html, /^<div class="standard-form jn-layout jn-atlas">/);
-    assert.equal(tagsWithClass(html, "div", "jn-scroll").length, 1, locale);
-    assert.equal(tagsWithClass(html, "footer", "jn-footer").length, 1, locale);
-    assert(!html.includes("<fieldset"), locale);
-    assert(html.indexOf('class="jn-atlas-header"') < html.indexOf('data-control="campaign"'));
-    // Header: the world, the system and the refresh button as plain text and controls; no pill once connected.
-    assert.match(html, /<header class="jn-atlas-header">\s*<span class="jn-atlas-world">The Sunken Crown<\/span>/);
-    assert(!html.match(/<header[\s\S]*?<\/header>/)[0].includes("jn-pill"), "a connected window has no connection pill");
-    assert(html.includes('<span class="jn-muted jn-atlas-system">'));
-    assert(!/class="badge/.test(html), locale);
-    // The single primary action is "Sync all", in the footer.
-    const bright = tagsWithClass(html, "button", "bright");
-    assert.equal(bright.length, 1, locale);
-    assert(bright[0].includes('data-action="syncAll"'));
-    assert(html.indexOf('data-action="syncAll"') > html.indexOf("<footer"), "Sync all is in the footer");
-    // Every other hook the code and the screenshot tool rely on is still there, with labels.
-    for (const hook of ['data-control="campaign"', 'data-control="claimable"', 'data-action="refresh"', 'data-action="sync"',
-      'data-action="unlink"', 'data-action="create"', 'data-action="link"']) assert(html.includes(hook), `${locale}: ${hook}`);
-    assert(html.includes('<label for="jdr-ninja-atlas-campaign">') && html.includes('id="jdr-ninja-atlas-campaign"'));
-    assert(html.includes('<label for="jdr-ninja-atlas-claimable">') && html.includes('id="jdr-ninja-atlas-claimable"'));
-    // One card per character; its pill matches its state; the date reads after "Synced".
-    const cards = tagsWithClass(html, "li", "jn-card");
-    assert.deepEqual(cards.map(card => card.match(/data-actor-id="([\w-]+)"/)[1]).sort(), [free.id, synced.id, waiting.id].sort());
-    const flat = html.replace(/\s+/g, " ");
-    assert(flat.includes(`jn-pill--success"> <i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${strings["JDRNINJA.atlas.row.synced"]} </span>`));
-    assert(flat.includes(`jn-pill--info"> <i class="fa-solid fa-link" aria-hidden="true"></i> ${strings["JDRNINJA.atlas.row.linked"]} </span>`));
-    assert(flat.includes(`jn-pill--neutral"> <i class="fa-solid fa-link-slash" aria-hidden="true"></i> ${strings["JDRNINJA.atlas.row.unlinked"]} </span>`));
-    assert(html.includes(`<span class="jn-muted">${formatMoment("2026-10-08T19:30:00Z", locale)}</span>`), locale);
-    assert(html.includes('class="notice notice-error"'), "a failed sync shows its message at error level");
-    // "Sync" is an icon button with its name and tooltip; "Unlink" is the destructive style; the rest stay plain.
-    const sync = tagsWithClass(html, "button", "jn-icon-button").filter(button => button.includes('data-action="sync"'));
-    assert.equal(sync.length, 2, "a linked character has it, whether synced or not");
-    for (const button of sync) {
-      assert(button.includes(`aria-label="${strings["JDRNINJA.atlas.row.sync"]}"`), locale);
-      assert(button.includes(`data-tooltip="${strings["JDRNINJA.atlas.row.sync"]}"`), locale);
-    }
-    const unlink = tagsWithClass(html, "button", "jn-danger");
-    assert.equal(unlink.length, 2); assert(unlink.every(button => button.includes('data-action="unlink"')));
-    const refresh = tagsWithClass(html, "button", "jn-icon-button").find(button => button.includes('data-action="refresh"'));
-    assert(refresh.includes("aria-label=") && refresh.includes("data-tooltip="));
-    for (const action of ["create", "link"]) {
-      const [button] = [...html.matchAll(new RegExp(`<button[^>]*data-action="${action}"[^>]*>`, "g"))].map(match => match[0]);
-      assert(!/class=/.test(button), `${action} stays a secondary button`);
-    }
-  }
-});
-
-test("while connecting the window shows the loading pill and no character, and without access only its warning", async () => {
-  const source = await readFile(new URL("../templates/atlas-sync.hbs", import.meta.url), "utf8");
-  const handlebars = Handlebars.create();
-  handlebars.registerHelper("localize", key => copy[key] ?? key);
-  const { context } = await windowContext({ data: { loading: true, whoami: null, campaigns: [], error: null } });
-  const loading = handlebars.compile(source)(context);
-  assert(loading.includes("jn-pill--info"));
-  assert(loading.includes(`class="fa-solid ${PROGRESS_ICON}"`));
-  assert(loading.includes(copy["JDRNINJA.atlas.app.loading"]));
-  assert(!loading.includes("jn-atlas-rows"));
-  assert(loading.includes('aria-busy="true"'));
-  assert(!loading.includes('class="jn-atlas-world"'), "no world before the connection");
-  settings.set("atlasEnabled", false);
-  const blocked = handlebars.compile(source)(await new AtlasSyncApp()._prepareContext());
-  assert(blocked.includes("notice-warning"));
-  assert(!blocked.includes("data-action="), "nothing to click without access");
-  assert(!blocked.includes("<footer"));
-});

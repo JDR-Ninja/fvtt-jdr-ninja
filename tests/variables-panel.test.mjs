@@ -5,11 +5,12 @@ import Handlebars from "handlebars";
 import { emptyStore, copy } from "../scripts/variables/schema.js";
 import { variableService } from "../scripts/variables/service.js";
 import { registerVariableSettings } from "../scripts/variables/settings.js";
-import { menuLauncher } from "../scripts/settings.js";
+import { MENU_TEMPLATE } from "../scripts/ui/menu.js";
+Handlebars.registerPartial(MENU_TEMPLATE, await readFile(new URL("../templates/menu.hbs", import.meta.url), "utf8"));
 
 class App {
   rendered = false; renders = 0; fronted = 0;
-  element = { querySelector: () => null, querySelectorAll: () => [], ownerDocument: {} };
+  element = { querySelector: () => null, querySelectorAll: () => [], ownerDocument: {}, addEventListener() {}, removeEventListener() {} };
   async render() { this.rendered = true; this.renders++; this.context = await this._prepareContext(); this._onRender?.(this.context, {}); return this; }
   async close() { this.rendered = false; }
   bringToFront() { this.fronted++; }
@@ -30,15 +31,16 @@ globalThis.game = { user, world: { id: "fixture" }, users: { contents: [user], g
   actors: collection, journal: collection, macros: collection, scenes: collection, playlists: collection, tables: collection, combats: collection };
 globalThis.canvas = {};
 globalThis.ui = { notifications: { warn: () => {} } };
-const { VariablePanel, VT, variableError, dependencies, typedValue, PILLS } = await import("../scripts/variables/panel.js");
+const { VariablePanel, VT, variableError, dependencies, typedValue, PILLS, foldOpen, bindFolds } = await import("../scripts/variables/panel.js");
 const { MacroArgumentsPanel } = await import("../scripts/variables/macro-panel.js");
 
-test("advanced menus are available to players, use native user storage and have no activation preference", () => {
+test("variables use native user storage, have no activation preference and no line in Configure Settings", () => {
   const settings = [], menus = []; const previous = game.settings;
   game.settings = { register: (_m, key, options) => settings.push({ key, ...options }), registerMenu: (_m, key, options) => menus.push({ key, ...options }) };
-  try { registerVariableSettings(menuLauncher(VariablePanel), menuLauncher(MacroArgumentsPanel)); } finally { game.settings = previous; }
+  try { registerVariableSettings(); } finally { game.settings = previous; }
   assert.deepEqual(settings.map(s => [s.key, s.scope, s.config]), [["variablesWorld", "world", false], ["variablesPersonal", "user", false]]);
-  assert.equal(menus.length, 2); assert(menus.every(menu => !menu.restricted)); assert(!settings.some(s => s.key.endsWith("Enabled")));
+  assert.equal(menus.length, 0, "the two windows open from Connections and from the Stream Deck window");
+  assert(!settings.some(s => s.key.endsWith("Enabled")));
 });
 test("management templates render in all five locales and escape authored fields and macro examples", async () => {
   const templates = await Promise.all(["variables", "macro-arguments"].map(name => readFile(new URL(`../templates/${name}.hbs`, import.meta.url), "utf8")));
@@ -115,7 +117,7 @@ test("with no draft, world changes rewrite values in place; only a definition ch
   const panel = new VariablePanel(), view = { renders: 0, prepares: 0, focused: null, controls: [], cells: [] };
   const prepare = panel._prepareContext.bind(panel);
   panel._prepareContext = async () => { view.prepares++; return prepare(); };
-  panel.element = { ownerDocument: { get activeElement() { return view.focused; } }, querySelector: () => null,
+  panel.element = { ownerDocument: { get activeElement() { return view.focused; } }, querySelector: () => null, addEventListener() {}, removeEventListener() {},
     querySelectorAll: selector => selector === "[data-state-id]" ? view.cells : selector === "[name], [data-action]" ? view.controls : [] };
   // A fresh DOM per render, as Foundry replaces the window content: nothing in it is focused.
   const draw = context => {
@@ -262,8 +264,9 @@ test("the variables template renders the grouped insert list and the path hint i
       assert(html.indexOf("<optgroup") < html.indexOf("data-action=\"insert\"") && html.includes("@{Level} * 2"), lang);
       const hint = locale["JDRNINJA.variables.expressionHint"];
       assert(html.includes(escaped("JDRNINJA.variables.expressionHint")), lang); assert(hint.includes("@{") && hint.includes(".system.attributes.inspiration"), lang);
-      // The syntax help stays visible under the field, not hidden in a tooltip.
-      assert(html.includes(`<p class="hint" id="jn-variable-expression-hint">${escaped("JDRNINJA.variables.expressionHint")}</p>`), lang);
+      // The syntax help folds behind its own button, closed by default; it is not a tooltip.
+      assert(html.includes(`<p class="hint" id="jn-variable-expression-hint" hidden>${escaped("JDRNINJA.variables.expressionHint")}</p>`), lang);
+      assert(html.includes(`aria-controls="jn-variable-expression-hint" aria-expanded="false">${escaped("JDRNINJA.variables.syntaxHelp")}`), lang);
       assert(html.includes('aria-describedby="jn-variable-expression-hint"'), lang);
       assert(!/documentName|documentUuid/.test(hint), lang);
       for (const name of ["min", "max", "clamp", "round", "floor", "ceil", "abs", "if", "concat", "true", "false"]) assert(hint.includes(name), `${lang} ${name}`);
@@ -289,44 +292,119 @@ async function renderEnglish(template, context) {
 }
 const heroInspiration = { id: "hero-inspiration", name: "Hero inspiration", type: "boolean", kind: "computed", constraints: {}, expression: { op: "literal", type: "boolean", value: true } };
 
-test("the variables window uses tabs, a footer with one primary action and no fieldset, and keeps its hooks", async () => {
+test("the variables window has one bar of tabs, rows with a rule, and a footer with one primary action and a menu", async () => {
   const template = await readFile(new URL("../templates/variables.hbs", import.meta.url), "utf8");
   setVariables([heroInspiration, numberVariable("ritual", "Ritual countdown")], []);
   try {
     const panel = new VariablePanel(); panel.scope = "world"; panel.draft = copy(heroInspiration); panel.baseRevision = 0;
     const { html } = await renderEnglish(template, await panel._prepareContext());
     assert(!/<fieldset|<legend/.test(html), "sections replace fieldsets");
-    // Scope and list tabs are real tabs: a tab list, tab roles, aria-selected and no pressed state on a tab.
+    // Scope and kind tabs are real tabs in one bar: the scope first, the write state, then the kind.
     assert.equal(countOf(html, /role="tablist"/g), 2); assert.equal(countOf(html, /role="tab"/g), 4);
-    assert.equal(countOf(html, /class="jn-tabs" role="tablist"/g), 2);
+    assert.equal(countOf(html, /class="jn-tabs" role="tablist"/g), 2); assert.equal(countOf(html, /class="jn-toolbar jn-variable-bar"/g), 1);
     assert(html.includes('role="tab" data-action="scope" data-value="world" aria-selected="true"'));
     assert(html.includes('role="tab" data-action="scope" data-value="personal" aria-selected="false"'));
     assert(html.includes('role="tab" data-action="switchTab" data-value="variables" aria-selected="true"'));
     assert(!/role="tab"[^>]*aria-pressed/.test(html));
-    // The selected record keeps aria-pressed and the value cells the live refresh patches in place.
-    assert(/data-action="select" data-id="hero-inspiration" data-row-name="Hero inspiration" aria-pressed="true"/.test(html));
-    assert(/data-action="select" data-id="ritual" data-row-name="Ritual countdown" aria-pressed="false"/.test(html));
+    const bar = html.slice(html.indexOf("jn-variable-bar"), html.indexOf("jn-variable-columns"));
+    assert(bar.indexOf('data-action="scope"') < bar.indexOf("jn-pill") && bar.indexOf("jn-pill") < bar.indexOf('data-action="switchTab"'));
+    assert(!html.includes("jn-variable-controller"), "the controller left the top of the window");
+    // The list is rows with a rule between them and a fill on the selected one: no card, and the hooks the live refresh patches stay.
+    assert(html.includes('<ul class="jn-rows jn-variable-list">')); assert(!html.includes("jn-card jn-variable-row"));
+    assert(/<li class="jn-row jn-variable-row is-selected" data-row-name="Hero inspiration"/.test(html));
+    assert(/<li class="jn-row jn-variable-row" data-row-name="Ritual countdown"/.test(html));
+    assert(/data-action="select" data-id="hero-inspiration" aria-pressed="true"/.test(html) && /data-action="select" data-id="ritual" aria-pressed="false"/.test(html));
     assert(html.includes('data-state-id="hero-inspiration"') && html.includes('data-state-id="ritual"'));
-    // The window actions live in the footer: one primary button, the destructive one last and in the error colour.
+    // The footer: the one primary button first, the preview next, then the menu, which holds the quiet and destructive actions.
     const footer = html.slice(html.indexOf('<footer class="form-footer jn-footer">')); assert(footer.includes("</footer>"));
     assert.equal(countOf(html, /class="bright"/g), 1); assert(footer.includes('class="bright" data-action="save"'));
-    assert(footer.includes('class="jn-danger" data-action="remove"'));
-    const order = ["save", "preview", "duplicate", "reload", "remove"].map(name => footer.indexOf(`data-action="${name}"`));
+    const order = ['data-action="save"', 'data-action="preview"', "data-jn-menu"].map(token => footer.indexOf(token));
     assert(order.every(position => position > 0) && order.every((position, index) => index === 0 || position > order[index - 1]), "footer order");
+    assert(!/class="jn-danger"/.test(html), "no destructive control is red at rest");
+    const menu = footer.slice(footer.indexOf("data-jn-menu"));
+    for (const name of ["duplicate", "reload", "remove"]) assert(menu.includes(`data-action="${name}"`), name);
+    assert(/class="jn-menu-item jn-quiet" data-action="remove"/.test(menu), "Delete is the quiet entry of the menu");
+    assert(!/data-action="(duplicate|reload|remove)"/.test(footer.slice(0, footer.indexOf("data-jn-menu"))));
     assert(!html.slice(0, html.indexOf("<footer")).includes('data-action="save"') && !html.slice(0, html.indexOf("<footer")).includes('data-action="remove"'));
-    for (const hook of ["scope", "switchTab", "select", "create", "save", "preview", "duplicate", "reload", "remove", "insert", "controller"]) assert(actions(html).has(hook), hook);
-    for (const hook of ['data-field="name"', 'data-field="type"', 'data-field="kind"', 'data-field="expression"', 'name="reference"', 'name="search"', 'name="controller"']) assert(html.includes(hook), hook);
+    for (const hook of ["scope", "switchTab", "select", "create", "save", "preview", "duplicate", "reload", "remove", "insert"]) assert(actions(html).has(hook), hook);
+    for (const hook of ['data-field="name"', 'data-field="type"', 'data-field="kind"', 'data-field="expression"', 'name="reference"', 'name="search"']) assert(html.includes(hook), hook);
     assert(html.includes('class="jn-variable-columns"')); assert(html.includes("data-stale") && html.includes('data-message role="status"'));
     // Every field keeps an associated label.
     for (const id of ["jn-variable-name", "jn-variable-type", "jn-variable-kind", "jn-variable-expression"]) assert(html.includes(`for="${id}"`) && html.includes(`id="${id}"`), id);
-    // A new definition has nothing to delete, and a window with no draft has no footer.
+    // A new definition has nothing to delete, and a window with no draft keeps only the menu of the footer.
     panel.draft = { id: "new", name: "", type: "number", kind: "stored", current: 0, default: 0, constraints: {} };
     const created = (await renderEnglish(template, await panel._prepareContext())).html;
     assert(!created.includes('data-action="remove"')); assert.equal(countOf(created, /class="bright"/g), 1);
     panel.draft = null;
     const idle = (await renderEnglish(template, await panel._prepareContext())).html;
-    assert(!idle.includes("<footer") && !idle.includes('class="bright"')); assert(idle.includes("JDRNINJA") === false);
+    assert(idle.includes('<footer class="form-footer jn-footer">') && !idle.includes('class="bright"') && !idle.includes('data-action="preview"'));
+    assert(!/data-action="(duplicate|reload|remove|save)"/.test(idle)); assert(idle.includes("JDRNINJA") === false);
   } finally { setVariables([], []); }
+});
+test("the value and the other uses of a definition share one line that is always shown", async () => {
+  const template = await readFile(new URL("../templates/variables.hbs", import.meta.url), "utf8");
+  const user = { id: "use", name: "Use", type: "number", kind: "computed", constraints: {}, expression: { op: "ref", scope: "personal", id: "ritual" } };
+  setVariables([], [numberVariable("ritual", "Ritual countdown"), user]);
+  try {
+    const panel = new VariablePanel(); panel.baseRevision = 0;
+    const line = async id => { panel.draft = copy(stored.personal.variables.find(v => v.id === id)); const { html, locale } = await renderEnglish(template, await panel._prepareContext());
+      const at = html.indexOf('<p class="jn-muted jn-variable-deps">'); return { html, locale, text: html.slice(at, html.indexOf("</p>", at)) }; };
+    const used = await line("ritual");
+    assert(/<strong class="jn-variable-current" data-state-id="ritual">1<\/strong>/.test(used.text), "the value is patched live, like the list's");
+    assert(used.text.includes(`${used.locale["JDRNINJA.variables.dependencies"]}: Personal: Use`), used.text);
+    const alone = await line("use");
+    assert(alone.text.includes(alone.locale["JDRNINJA.variables.noOtherUse"]) && !alone.text.includes(alone.locale["JDRNINJA.variables.dependencies"]));
+    // A list has no value, and keeps the plain line.
+    stored.personal.lists = [{ id: "l", name: "List", type: "number", entries: [] }]; panel.collection = "lists"; panel.draft = copy(stored.personal.lists[0]);
+    const list = (await renderEnglish(template, await panel._prepareContext())).html;
+    assert(!list.includes("jn-variable-current") && list.includes("JDRNINJA") === false);
+  } finally { stored.personal.lists = []; setVariables([], []); }
+});
+test("the syntax help folds closed by default, is remembered, and is toggled by its button", async () => {
+  const template = await readFile(new URL("../templates/variables.hbs", import.meta.url), "utf8");
+  const panel = expressionEditor("personal", "1 + 1");
+  assert.equal(foldOpen("syntax"), false);
+  const closed = (await renderEnglish(template, await panel._prepareContext())).html;
+  assert(closed.includes('aria-expanded="false"') && /id="jn-variable-expression-hint" hidden>/.test(closed));
+  // A fake DOM: the toggle and the paragraph it controls.
+  const target = { hidden: true }, attributes = { "aria-expanded": "false", "aria-controls": "jn-variable-expression-hint" };
+  let click; const toggle = { dataset: { foldToggle: "syntax" }, getAttribute: name => attributes[name], setAttribute: (name, value) => { attributes[name] = value; }, addEventListener: (_event, handler) => { click = handler; } };
+  const root = { querySelectorAll: selector => selector === "[data-fold-toggle]" ? [toggle] : [], querySelector: selector => selector === "#jn-variable-expression-hint" ? target : null };
+  bindFolds(root); click();
+  assert.equal(target.hidden, false); assert.equal(attributes["aria-expanded"], "true"); assert.equal(foldOpen("syntax"), true);
+  const open = (await renderEnglish(template, await panel._prepareContext())).html;
+  assert(open.includes('aria-expanded="true"') && !/id="jn-variable-expression-hint" hidden>/.test(open), "a new render keeps it open");
+  click(); assert.equal(target.hidden, true); assert.equal(foldOpen("syntax"), false);
+});
+test("the footer menu holds the draft's quiet actions and who holds the world's variables, with Me désigner only when it applies", async () => {
+  const second = { id: "gm2", name: "Second", isGM: true, role: 4, active: true, can: () => true };
+  const users = game.users, localize = game.i18n.localize; game.users = { contents: [user, second], get: id => [user, second].find(u => u.id === id) ?? null };
+  game.i18n.localize = key => key; user.name = "Alice";
+  const panel = new VariablePanel(); panel.scope = "world"; setVariables([numberVariable("w1", "Level")], []);
+  try {
+    panel.draft = copy(stored.world.variables[0]); panel.baseRevision = 0;
+    const labels = menu => menu.items.map(item => [item.action, item.label, item.disabled, item.destructive, item.id]);
+    // The controller opens the window: its own state is told, it may hand the world over to another GM, and Delete is last and quiet.
+    let context = await panel._prepareContext();
+    assert.deepEqual(labels(context.menu), [["duplicate", "JDRNINJA.variables.duplicate", false, false, ""], ["reload", "JDRNINJA.variables.reload", false, false, ""],
+      ["info", "JDRNINJA.variables.controller", true, false, ""], ["info", "Alice", true, false, ""], ["info", "JDRNINJA.variables.online", true, false, ""],
+      ["info", "JDRNINJA.variables.assign", true, false, ""], ["controller", "Second", false, false, "gm2"], ["remove", "JDRNINJA.variables.remove", false, true, ""]]);
+    assert(!context.menu.items.some(item => item.label === "JDRNINJA.variables.assignMe"), "the controller is already the one");
+    // The controller left: the GM who may take over is offered « Me désigner ».
+    user.active = false; stored.world.controller = "gone"; game.user = second;
+    context = await panel._prepareContext();
+    assert.equal(context.canAssign, true);
+    assert.deepEqual(context.menu.items.filter(item => item.action === "controller").map(item => [item.label, item.id]), [["JDRNINJA.variables.assignMe", "gm2"]]);
+  } finally { game.user = user; user.active = true; stored.world.controller = "gm"; game.users = users; game.i18n.localize = localize; delete user.name; setVariables([], []); }
+});
+test("the controller menu entry assigns the GM it names", async () => {
+  const assigned = [], assign = variableService.assignController, reconcile = variableService.reconcile;
+  variableService.assignController = async (id, revision) => { assigned.push([id, revision]); }; variableService.reconcile = async () => {};
+  try {
+    const panel = new VariablePanel(); panel.rendered = true; panel.render = async () => {};
+    await panel._action("controller", { dataset: { id: "gm2" } });
+    assert.deepEqual(assigned, [["gm2", stored.world.revision]]);
+  } finally { variableService.assignController = assign; variableService.reconcile = reconcile; }
 });
 test("the world controller and the write state show as pills whose colour, icon and text agree", async () => {
   const template = await readFile(new URL("../templates/variables.hbs", import.meta.url), "utf8");
@@ -337,15 +415,15 @@ test("the world controller and the write state show as pills whose colour, icon 
   const pills = async () => { const { html, locale } = await renderEnglish(template, await panel._prepareContext());
     return { locale, found: [...html.matchAll(PILL)].map(([, level, icon, text]) => ({ level, icon, text })) }; };
   try {
+    // The window shows its write state as a pill beside the scope; the controller's state lives in the footer menu.
     let { locale, found } = await pills();
-    assert.deepEqual(found, [{ level: "success", icon: PILLS.writable.icon, text: locale["JDRNINJA.variables.writable"] },
-      { level: "success", icon: PILLS.online.icon, text: locale["JDRNINJA.variables.online"] }]);
-    // The controller goes offline: the window turns read-only and says so with a warning and a neutral pill.
+    assert.deepEqual(found, [{ level: "success", icon: PILLS.writable.icon, text: locale["JDRNINJA.variables.writable"] }]);
+    // The controller goes offline: the window turns read-only and says so, and the menu says why with a warning icon.
     user.active = false;
     ({ found } = await pills());
-    assert.deepEqual(found, [{ level: "neutral", icon: PILLS.readOnly.icon, text: locale["JDRNINJA.variables.readOnly"] },
-      { level: "warning", icon: PILLS.offline.icon, text: locale["JDRNINJA.variables.offline"] }]);
+    assert.deepEqual(found, [{ level: "neutral", icon: PILLS.readOnly.icon, text: locale["JDRNINJA.variables.readOnly"] }]);
     const context = await panel._prepareContext(); assert.equal(context.controllerPill, PILLS.offline); assert.equal(context.statusPill, PILLS.readOnly);
+    assert(context.menu.items.some(item => item.label === locale["JDRNINJA.variables.offline"] && item.icon === PILLS.offline.icon && item.disabled));
     // With no assigned GM the controller reads as offline too.
     stored.world.controller = "gone";
     assert.equal((await panel._prepareContext()).controllerPill, PILLS.offline);
@@ -384,16 +462,20 @@ test("list entries and value cards keep their value hooks, labels and move contr
     }
     assert(/data-action="entryUp" data-id="a"[^>]*disabled/.test(html) && !/data-action="entryUp" data-id="b"[^>]*disabled/.test(html));
     assert(/data-action="entryDown" data-id="b"[^>]*disabled/.test(html) && !/data-action="entryDown" data-id="a"[^>]*disabled/.test(html));
-    assert(/class="jn-icon-button jn-danger" data-action="entryRemove"/.test(html));
+    assert(/class="jn-icon-button jn-quiet" data-action="entryRemove"/.test(html) && !html.includes("jn-danger"));
     assert(actions(html).has("entryAdd") && html.indexOf('data-value-key="b"') < html.indexOf('data-action="entryAdd"'));
     assert(!/<fieldset|<legend/.test(html));
   } finally { stored.personal.lists = []; }
 });
-test("the macro window shows its arguments as a table with a footer, and keeps every hook", async () => {
-  const template = await readFile(new URL("../templates/macro-arguments.hbs", import.meta.url), "utf8");
+const macroFixture = () => {
   const declaration = { version: 1, arguments: [{ name: "target", type: "Token", required: true }, { name: "amount", type: "number", required: true, default: 5 },
     { name: "damageType", type: "text", required: false, default: "fire" }] };
   const macro = { id: "m", name: "Deal damage", type: "script", canExecute: true, testUserPermission: () => true, getFlag: () => declaration };
+  return { declaration, macro };
+};
+test("the macro window shows its arguments as a table with a quiet remove, a folded sample and a footer with a menu", async () => {
+  const template = await readFile(new URL("../templates/macro-arguments.hbs", import.meta.url), "utf8");
+  const { declaration, macro } = macroFixture();
   const previous = game.macros; game.macros = { contents: [macro], get: id => id === "m" ? macro : undefined };
   try {
     const panel = new MacroArgumentsPanel(); panel.macroId = "m"; panel.draft = copy(declaration); panel.base = JSON.stringify(declaration);
@@ -401,11 +483,17 @@ test("the macro window shows its arguments as a table with a footer, and keeps e
     assert(!/<fieldset|<legend/.test(html), "no fieldset per argument");
     assert(html.includes('<table class="jn-arguments">')); assert.equal(countOf(html, /<th scope="col"/g), 5);
     assert.equal(countOf(html, /<tr data-argument="\d">/g), 3); for (const index of [0, 1, 2]) assert(html.includes(`<tr data-argument="${index}">`));
-    for (const field of ["name", "type", "required", "hasDefault", "default"]) assert.equal(countOf(html, new RegExp(`data-arg-field="${field}"`, "g")), 3, field);
+    for (const field of ["name", "type", "required", "default"]) assert.equal(countOf(html, new RegExp(`data-arg-field="${field}"`, "g")), 3, field);
+    assert(!html.includes("hasDefault"), "the unlabelled box before the default is gone");
+    assert.equal(countOf(html, /type="checkbox"/g), 3, "only the required boxes remain");
     assert(html.includes('value="fire"') && html.includes('value="5"'));
-    // Removing is an icon button in the error colour, named and with a tooltip, one per row, keeping the index it removes.
-    const remove = Handlebars.escapeExpression(locale["JDRNINJA.variables.remove"]);
-    for (const index of [0, 1, 2]) assert(html.includes(`class="jn-icon-button jn-danger" data-action="remove" data-index="${index}" aria-label="${remove}" data-tooltip="${remove}"`), `remove ${index}`);
+    // An empty default field says « no default » in its placeholder.
+    const none = Handlebars.escapeExpression(locale["JDRNINJA.macros.noDefault"]);
+    assert.equal(countOf(html, new RegExp(`data-arg-field="default" value="[^"]*" placeholder="${none}"`, "g")), 3);
+    // Removing is a quiet icon button, named and with a hint, one per row, keeping the index it removes.
+    const remove = Handlebars.escapeExpression(locale["JDRNINJA.macros.removeArgument"]);
+    for (const index of [0, 1, 2]) assert(html.includes(`class="jn-icon-button jn-quiet" data-action="remove" data-index="${index}" aria-label="${remove}" data-tooltip="${remove}"`), `remove ${index}`);
+    assert(!html.includes("jn-danger"));
     // Every table control is named, since the column headers are not labels.
     assert.equal(countOf(html, /<input type="text" maxlength="64" data-arg-field="name"[^>]*aria-label="[^"]+"/g), 3);
     assert.equal(countOf(html, /<select data-arg-field="type" aria-label="[^"]+"/g), 3);
@@ -413,10 +501,16 @@ test("the macro window shows its arguments as a table with a footer, and keeps e
     assert(/<div class="jn-toolbar jn-macro-picker">\s*<select name="macro"/.test(html) && html.includes('data-action="load"'));
     const footerAt = html.indexOf('<footer class="form-footer jn-footer">'); assert(footerAt > 0);
     assert(html.indexOf("</table>") < html.indexOf('data-action="add"') && html.indexOf('data-action="add"') < footerAt);
+    // The sample folds, closed by default, next to the help that explains it.
+    const sample = Handlebars.escapeExpression(locale["JDRNINJA.macros.sample"]);
+    assert(html.includes(`aria-controls="jn-macro-sample" aria-expanded="false">${sample}`) && /id="jn-macro-sample" hidden>/.test(html));
+    assert(html.includes(`<pre class="jn-code"><code>${Handlebars.escapeExpression("const args = scope.jdrNinja.arguments;")}`));
+    // One primary button, then the menu whose only entry is the quiet, confirmed removal of the declaration.
     const footer = html.slice(footerAt);
     assert.equal(countOf(html, /class="bright"/g), 1); assert(footer.includes('class="bright" data-action="save"'));
-    assert(footer.includes('class="jn-danger" data-action="disable"')); assert(footer.indexOf('data-action="save"') < footer.indexOf('data-action="disable"'));
-    assert(html.includes(`<pre class="jn-code"><code>${Handlebars.escapeExpression("const args = scope.jdrNinja.arguments;")}`));
+    assert(footer.indexOf('data-action="save"') < footer.indexOf("data-jn-menu") && footer.indexOf("data-jn-menu") < footer.indexOf('data-action="disable"'));
+    assert(/class="jn-menu-item jn-quiet" data-action="disable"/.test(footer)); assert.equal(countOf(html, /data-action="disable"/g), 1);
+    assert(!html.slice(0, footerAt).includes('data-action="disable"'));
     assert(html.includes('data-argument') && html.includes('role="status"'));
     // Without an argument there is no table, only the add button; without a macro there is nothing to save.
     panel.draft = { version: 1, arguments: [] };
@@ -426,6 +520,33 @@ test("the macro window shows its arguments as a table with a footer, and keeps e
     const idle = (await renderEnglish(template, await panel._prepareContext())).html;
     assert(!idle.includes("<footer") && !idle.includes("<table") && !actions(idle).has("add") && actions(idle).has("load"));
   } finally { game.macros = previous; }
+});
+test("a declared default is read from its field alone: empty means none, anything else is typed", () => {
+  const { declaration, macro } = macroFixture(); const previous = game.macros; game.macros = { contents: [macro], get: () => macro };
+  try {
+    const panel = new MacroArgumentsPanel(); panel.macroId = "m"; panel.draft = copy(declaration);
+    const defaults = ["", "7", "  "];
+    const rows = declaration.arguments.map((arg, index) => { const fields = { name: { value: arg.name }, type: { value: arg.type }, required: { checked: arg.required }, default: { value: defaults[index] } };
+      return { dataset: { argument: String(index) }, querySelector: selector => fields[selector.match(/"(\w+)"/)[1]], fields }; });
+    panel.element = { querySelectorAll: selector => selector === "[data-argument]" ? rows : [] };
+    panel.capture();
+    assert.equal("default" in panel.draft.arguments[0], false); assert.equal(panel.draft.arguments[1].default, 7); assert.equal("default" in panel.draft.arguments[2], false);
+    rows[1].fields.default.value = "zero"; assert.throws(() => panel.capture());
+  } finally { game.macros = previous; }
+});
+test("removing the declared arguments from the menu keeps its confirmation, and a refusal changes nothing", async () => {
+  const { declaration, macro } = macroFixture(); let flag = declaration; const previous = game.macros, runs = [];
+  macro.getFlag = () => flag; macro.unsetFlag = async () => { flag = undefined; };
+  game.macros = { contents: [macro], get: () => macro };
+  const run = variableService.run; variableService.run = async fn => { runs.push(1); return fn({ guard() {} }); };
+  const { DialogV2 } = foundry.applications.api, confirm = DialogV2.confirm; let asked = 0;
+  try {
+    const panel = new MacroArgumentsPanel(); panel.macroId = "m"; panel.draft = copy(declaration); panel.base = JSON.stringify(declaration); panel.rendered = true; panel.render = async () => {}; panel.element = { querySelectorAll: () => [] };
+    DialogV2.confirm = async () => { asked++; return false; };
+    await panel.action("disable", {}); assert.equal(asked, 1); assert.equal(runs.length, 0); assert.deepEqual(flag, declaration);
+    DialogV2.confirm = async () => { asked++; return true; };
+    await panel.action("disable", {}); assert.equal(asked, 2); assert.equal(flag, undefined);
+  } finally { DialogV2.confirm = confirm; variableService.run = run; game.macros = previous; }
 });
 test("the window strings exist in every language and the old argument legend is gone", async () => {
   for (const lang of ["fr", "en", "de", "es", "it"]) {

@@ -22,6 +22,7 @@ globalThis.foundry = { applications: { api: { ApplicationV2: App, HandlebarsAppl
   data: { operators: { ForcedDeletion } } };
 const { AtlasSyncApp } = await import("../scripts/atlas/sync-app.js");
 const { atlasContextOptions } = await import("../scripts/atlas/integration.js");
+const { rosterModels } = await import("../scripts/atlas/window/characters.js");
 
 const originalFetch = globalThis.fetch;
 let settings, actors, requests, notices;
@@ -47,7 +48,7 @@ function directoryEntry(id) { return Object.assign(new HTMLElement(), { dataset:
 function contextEntry() {
   const options = [];
   atlasContextOptions(null, options);
-  assert.equal(options.length, 1);
+  assert.equal(options.length, 2);
   return options[0];
 }
 
@@ -59,8 +60,8 @@ function useSystem(id, version) {
 const FALLOUT = "11.17.1";
 
 beforeEach(() => {
-  settings = new Map([["atlasEnabled", true], ["atlasToken", "fixture-atlas-token"],
-    ["atlasOrigin", "https://www.jdr.ninja"], ["atlasCampaignId", "campaign"], ["atlasMarkClaimable", false]]);
+  settings = new Map([["atlasEnabled", true], ["accountToken", "fixture-account-token"],
+    ["accountOrigin", "https://www.jdr.ninja"], ["atlasWorldId", "world-1"], ["atlasCampaignId", "campaign"], ["atlasMarkClaimable", false]]);
   actors = new Map(); requests = []; notices = [];
   globalThis.game = {
     user: { isGM: true }, modules: new Map(), system: { id: "dnd5e", version: "5.3.0", title: "D&D 5e" },
@@ -162,7 +163,7 @@ test("the context-menu action syncs a linked robot under Fallout, with the robot
   useSystem("fallout", FALLOUT);
   await entry.onClick({}, directoryEntry(robot.id));
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, "https://www.jdr.ninja/api/foundry/v1/atlas/characters/atlas-handy");
+  assert.equal(requests[0].url, "https://www.jdr.ninja/api/foundry/v1/atlas/worlds/world-1/characters/atlas-handy");
   const body = JSON.parse(requests[0].options.body);
   assert.equal(body.systemSlug, "fallout-compatible");
   assert.equal(body.sourceSystemId, "fallout");
@@ -204,12 +205,10 @@ test("a non-player Fallout actor is refused by the push and create paths", async
 
 test("the window lists a Fallout robot beside the characters, and only the characters elsewhere", async () => {
   stubActor("pc"); stubActor("handy", "robot"); stubActor("raider", "npc"); stubActor("beast", "creature");
-  const app = new AtlasSyncApp();
-  app._data = { loading: false, error: null, campaigns: [], whoami: { world: { name: "World" }, tier: { allowed: true } } };
-
-  assert.deepEqual((await app._prepareContext()).rows.map(row => row.actorId), ["pc"]);
+  const ids = () => rosterModels({ actors: game.actors, lookup: { targets: new Map(), lookupReady: false }, selectedCampaignId: "" }).map(model => model.actor.id);
+  assert.deepEqual(ids(), ["pc"]);
   useSystem("fallout", FALLOUT);
-  assert.deepEqual((await app._prepareContext()).rows.map(row => row.actorId), ["pc", "handy"]);
+  assert.deepEqual(ids(), ["pc", "handy"]);
 });
 
 test("the window's row actions find a robot only under Fallout", () => {
@@ -227,17 +226,17 @@ test("Sync all pushes the linked robots of a Fallout world and skips them elsewh
 
   let app = new AtlasSyncApp();
   app.rendered = true;
-  await app._onSyncAll();
-  assert.deepEqual(requests.map(request => request.url), ["https://www.jdr.ninja/api/foundry/v1/atlas/characters/atlas-pc"]);
+  await app._syncAll();
+  assert.deepEqual(requests.map(request => request.url), ["https://www.jdr.ninja/api/foundry/v1/atlas/worlds/world-1/characters/atlas-pc"]);
 
   requests = []; notices = [];
   useSystem("fallout", FALLOUT);
   app = new AtlasSyncApp();
   app.rendered = true;
-  await app._onSyncAll();
+  await app._syncAll();
   assert.deepEqual(requests.map(request => request.url).sort(), [
-    "https://www.jdr.ninja/api/foundry/v1/atlas/characters/atlas-handy",
-    "https://www.jdr.ninja/api/foundry/v1/atlas/characters/atlas-pc",
+    "https://www.jdr.ninja/api/foundry/v1/atlas/worlds/world-1/characters/atlas-handy",
+    "https://www.jdr.ninja/api/foundry/v1/atlas/worlds/world-1/characters/atlas-pc",
   ]);
   const types = requests.map(request => JSON.parse(request.options.body).rpgData.actorType).sort();
   assert.deepEqual(types, ["character", "robot"]);

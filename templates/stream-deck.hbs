@@ -3,26 +3,22 @@
     <div class="jn-status-line">
       <p class="jn-status" aria-live="polite">
         <span class="jn-pill jn-pill--{{pill.level}}" data-stream-deck-status><i class="fa-solid {{pill.icon}}" aria-hidden="true" data-pill-icon></i><span data-pill-text>{{pill.label}}</span></span>
+        {{#if needKey}}<span class="jn-status-sentence">{{localize "JDRNINJA.streamDeck.needKey"}}</span>{{/if}}
       </p>
       <p class="notice notice-error" role="alert" data-stream-deck-error {{#unless error}}hidden{{/unless}}>{{error}}</p>
     </div>
     <section class="jn-section">
       <h3 class="jn-section__title"><i class="fa-solid fa-plug" aria-hidden="true"></i>{{localize "JDRNINJA.streamDeck.connection"}}</h3>
-      <div class="form-group">
-        <label for="jdr-stream-deck-url">{{localize "JDRNINJA.streamDeck.url"}}</label>
-        <div class="form-fields">
-          <input id="jdr-stream-deck-url" name="streamDeckUrl" type="url" value="{{url}}" maxlength="512" aria-describedby="jdr-stream-deck-url-hint" {{#if busy}}disabled{{/if}}>
+      <div class="jn-rows">
+        <div class="jn-row jn-key-row">
+          <label for="jdr-stream-deck-key">{{localize "JDRNINJA.streamDeck.key"}}</label>
+          <div class="jn-key-fields">
+            <input id="jdr-stream-deck-key" name="streamDeckKey" type="password" autocomplete="off" spellcheck="false" maxlength="128"{{#if configured}} placeholder="••••••••••••••••"{{else}} placeholder="{{localize "JDRNINJA.streamDeck.keyPlaceholder"}}"{{/if}} aria-describedby="jdr-stream-deck-key-hint" {{#if busy}}disabled{{/if}}>
+            <button type="button" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> {{localize "JDRNINJA.streamDeck.generate"}}</button>
+          </div>
         </div>
-        <p class="hint" id="jdr-stream-deck-url-hint">{{localize "JDRNINJA.streamDeck.urlHint"}}<i class="fa-solid fa-circle-info jn-info" tabindex="0" role="img" aria-label="{{localize 'JDRNINJA.streamDeck.urlDetail'}}" data-tooltip="{{localize 'JDRNINJA.streamDeck.urlDetail'}}"></i></p>
       </div>
-      <div class="form-group">
-        <label for="jdr-stream-deck-key">{{localize "JDRNINJA.streamDeck.key"}}</label>
-        <div class="form-fields">
-          <input id="jdr-stream-deck-key" name="streamDeckKey" type="password" autocomplete="off" spellcheck="false" maxlength="128" aria-describedby="jdr-stream-deck-key-hint" {{#if busy}}disabled{{/if}}>
-          <button type="button" class="jn-icon-button" data-action="generate" aria-label="{{localize 'JDRNINJA.streamDeck.generate'}}" data-tooltip="{{localize 'JDRNINJA.streamDeck.generate'}}" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></button>
-        </div>
-        <p class="hint" id="jdr-stream-deck-key-hint">{{localize "JDRNINJA.streamDeck.keyHint"}}</p>
-      </div>
+      <p class="hint" id="jdr-stream-deck-key-hint">{{localize "JDRNINJA.streamDeck.keyHint"}}</p>
       {{#if generated}}
         <div class="form-group">
           <label for="jdr-stream-deck-generated">{{localize "JDRNINJA.streamDeck.generated"}}</label>
@@ -32,20 +28,29 @@
           <p class="hint" id="jdr-stream-deck-generated-hint">{{localize "JDRNINJA.streamDeck.generatedHint"}}</p>
         </div>
       {{/if}}
+      <details class="jn-fold" data-stream-deck-address {{#if addressOpen}}open{{/if}}>
+        <summary>{{localize "JDRNINJA.streamDeck.address"}}<i class="fa-solid fa-chevron-right jn-chevron" aria-hidden="true"></i></summary>
+        <div class="form-group">
+          <div class="form-fields">
+            <input id="jdr-stream-deck-url" name="streamDeckUrl" type="url" value="{{url}}" maxlength="512" aria-label="{{localize 'JDRNINJA.streamDeck.url'}}" aria-describedby="jdr-stream-deck-url-hint" {{#if busy}}disabled{{/if}}>
+          </div>
+          <p class="hint" id="jdr-stream-deck-url-hint">{{localize "JDRNINJA.streamDeck.urlHint"}}<i class="fa-solid fa-circle-info jn-info" tabindex="0" role="img" aria-label="{{localize 'JDRNINJA.streamDeck.urlDetail'}}" data-tooltip="{{localize 'JDRNINJA.streamDeck.urlDetail'}}"></i></p>
+        </div>
+      </details>
     </section>
-    <section class="jn-section">
-      <h3 class="jn-section__title"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{{localize "JDRNINJA.streamDeck.variables"}}</h3>
-      <p class="hint">{{localize "JDRNINJA.variables.menu.hint"}}</p>
-      <div class="jn-toolbar">
-        <button type="button" data-action="openVariables"><i class="fa-solid fa-sliders" aria-hidden="true"></i> {{localize "JDRNINJA.streamDeck.openVariables"}}</button>
-        <button type="button" data-action="openMacroArguments"><i class="fa-solid fa-code" aria-hidden="true"></i> {{localize "JDRNINJA.streamDeck.openMacros"}}</button>
-      </div>
-    </section>
-    <p class="hint jn-note"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>{{localize "JDRNINJA.streamDeck.note"}}</p>
+    {{#if active}}
+      <section class="jn-section" data-stream-deck-variables>
+        <h3 class="jn-section__title"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{{localize "JDRNINJA.streamDeck.variables"}}</h3>
+        <div class="jn-toolbar">
+          <button type="button" data-action="openVariables"><i class="fa-solid fa-sliders" aria-hidden="true"></i> {{localize "JDRNINJA.streamDeck.openVariables"}}</button>
+          <button type="button" data-action="openMacroArguments"><i class="fa-solid fa-code" aria-hidden="true"></i> {{localize "JDRNINJA.streamDeck.openMacros"}}</button>
+        </div>
+        <p class="hint jn-note"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>{{localize "JDRNINJA.streamDeck.security"}}</p>
+      </section>
+    {{/if}}
   </div>
   <footer class="form-footer jn-footer">
-    <button type="button" class="bright" data-action="save" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> {{localize "JDRNINJA.streamDeck.save"}}</button>
-    <button type="button" data-action="reconnect" {{#unless enabled}}disabled{{else}}{{#if busy}}disabled{{/if}}{{/unless}}><i class="fa-solid fa-rotate" aria-hidden="true"></i> {{localize "JDRNINJA.streamDeck.reconnect"}}</button>
-    <button type="button" class="jn-danger" data-action="disconnect" {{#unless configured}}disabled{{else}}{{#if busy}}disabled{{/if}}{{/unless}}><i class="fa-solid fa-link-slash" aria-hidden="true"></i> {{localize "JDRNINJA.streamDeck.disconnect"}}</button>
+    <button type="button" class="bright" data-action="{{primary.action}}" data-primary {{#if busy}}disabled{{/if}}><i class="fa-solid {{primary.icon}}" aria-hidden="true"></i> <span data-primary-label>{{primary.label}}</span></button>
+    {{#if menu}}<span class="jn-footer-end">{{> "modules/jdr-ninja/templates/menu.hbs"}}</span>{{/if}}
   </footer>
 </div>

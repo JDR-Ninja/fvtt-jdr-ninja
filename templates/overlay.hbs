@@ -2,6 +2,7 @@
   <div class="jn-scroll">
     {{#if status}}<div class="jn-status-line" data-status="{{status.state}}">
       {{#if status.pill}}<span class="jn-pill jn-pill--{{status.pill.level}}" role="status"><i class="fa-solid {{status.pill.icon}}" aria-hidden="true"></i> {{status.pill.label}}</span>{{/if}}
+      {{#if status.line}}<p class="jn-status-sentence" role="status">{{status.line}}</p>{{/if}}
       {{#if status.step}}<div class="notice notice-{{status.step.level}}">
         {{#if status.step.text}}<p role="{{status.step.role}}">{{status.step.text}}</p>{{/if}}
         {{#if status.step.detail}}<p>{{status.step.detail}}</p>{{/if}}
@@ -15,25 +16,27 @@
       <h3 class="jn-section__title" id="jdr-ninja-overlay-title-sending">
         <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> {{localize "JDRNINJA.overlay.sendingTitle"}}
       </h3>
-      <div class="form-group">
-        <label for="jdr-ninja-overlay-filter">{{localize "JDRNINJA.overlay.filter"}}</label>
-        <div class="form-fields">
-          <select id="jdr-ninja-overlay-filter" name="overlayForwardFilter" {{#if busy}}disabled{{/if}}>
-            {{#each filters}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-          </select>
+      <div class="jn-rows">
+        <div class="form-group jn-row">
+          <label for="jdr-ninja-overlay-filter">{{localize "JDRNINJA.overlay.filter"}}</label>
+          <div class="form-fields">
+            <select id="jdr-ninja-overlay-filter" name="overlayForwardFilter" {{#if busy}}disabled{{/if}}>
+              {{#each filters}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+          </div>
         </div>
-        <p class="hint">{{localize "JDRNINJA.overlay.filterHint"}}</p>
-      </div>
-      <div class="form-group">
-        <label for="jdr-ninja-overlay-hold">{{localize "JDRNINJA.overlay.hold"}}</label>
-        <div class="form-fields">
-          <select id="jdr-ninja-overlay-hold" name="overlayCardHoldSeconds" {{#if busy}}disabled{{/if}}>
-            {{#each holds}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-          </select>
+        <div class="form-group jn-row">
+          <label for="jdr-ninja-overlay-hold">{{localize "JDRNINJA.overlay.hold"}}</label>
+          <div class="form-fields">
+            <select id="jdr-ninja-overlay-hold" name="overlayCardHoldSeconds" {{#if busy}}disabled{{/if}}>
+              {{#each holds}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+          </div>
+          <i class="fa-solid fa-circle-info jn-info" tabindex="0" role="img"
+             aria-label="{{localize "JDRNINJA.overlay.holdHint"}}" data-tooltip="{{localize "JDRNINJA.overlay.holdHint"}}"></i>
         </div>
-        <i class="fa-solid fa-circle-info jn-info" tabindex="0" role="img"
-           aria-label="{{localize "JDRNINJA.overlay.holdHint"}}" data-tooltip="{{localize "JDRNINJA.overlay.holdHint"}}"></i>
       </div>
+      <p class="hint">{{localize "JDRNINJA.overlay.filterHint"}}</p>
     </section>
 
     {{#if isGM}}
@@ -41,17 +44,17 @@
         <h3 class="jn-section__title" id="jdr-ninja-overlay-title-tables">
           <i class="fa-brands fa-twitch" aria-hidden="true"></i> {{localize "JDRNINJA.overlay.tablesTitle"}}
         </h3>
-        <div class="form-group jn-check">
-          <div class="form-fields">
-            <input id="jdr-ninja-overlay-tables" name="overlayTableCommandsEnabled" type="checkbox" {{#if tableCommands}}checked{{/if}} {{#if busy}}disabled{{/if}}>
+        <div class="jn-tables-row">
+          <div class="form-group jn-check">
+            <div class="form-fields">
+              <input id="jdr-ninja-overlay-tables" name="overlayTableCommandsEnabled" type="checkbox" {{#if tableCommands}}checked{{/if}} {{#if busy}}disabled{{/if}}>
+            </div>
+            <label for="jdr-ninja-overlay-tables">{{localize "JDRNINJA.overlay.tablesEnable"}}</label>
+            <i class="fa-solid fa-circle-info jn-info" tabindex="0" role="img"
+               aria-label="{{localize "JDRNINJA.overlay.tableCommandsHint"}}" data-tooltip="{{localize "JDRNINJA.overlay.tableCommandsHint"}}"></i>
           </div>
-          <label for="jdr-ninja-overlay-tables">{{localize "JDRNINJA.overlay.tablesEnable"}}</label>
-          <i class="fa-solid fa-circle-info jn-info" tabindex="0" role="img"
-             aria-label="{{localize "JDRNINJA.overlay.tableCommandsHint"}}" data-tooltip="{{localize "JDRNINJA.overlay.tableCommandsHint"}}"></i>
-        </div>
-        <div class="jn-toolbar">
-          <button type="button" data-action="commands">
-            <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> {{localize "JDRNINJA.overlay.manageCommands"}}
+          <button type="button" class="jn-link" data-action="commands">
+            {{localize "JDRNINJA.overlay.manageCommands"}} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
           </button>
           <i class="fa-solid fa-circle-info jn-info" tabindex="0" role="img"
              aria-label="{{localize "JDRNINJA.overlay.tablesHint"}}" data-tooltip="{{localize "JDRNINJA.overlay.tablesHint"}}"></i>
@@ -64,21 +67,39 @@
         <h3 class="jn-section__title" id="jdr-ninja-overlay-title-diagnostics">
           <i class="fa-solid fa-stethoscope" aria-hidden="true"></i> {{localize "JDRNINJA.overlay.diagnostics"}}
         </h3>
-        {{#if hasDiagnostics}}
-          <dl class="jn-diagnostics" aria-live="polite">
-            {{#each rows}}
-              <div class="jn-diagnostic">
-                <dt>{{label}}</dt>
-                <dd>
-                  {{#if level}}
-                    <span class="jn-pill jn-pill--{{level}}"><i class="fa-solid {{icon}}" aria-hidden="true"></i> {{message}}</span>
-                  {{else}}{{message}}{{/if}}
-                </dd>
-              </div>
-            {{/each}}
-          </dl>
+        {{#if allWell}}
+          {{!-- Every check passes: one line, and the lines behind « Détails ». --}}
+          <details class="jn-details" data-diagnostics-details>
+            <summary>
+              <span class="jn-pill jn-pill--success"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> {{localize "JDRNINJA.overlay.allWell"}}</span>
+              {{#if lastSuccess}}<span class="jn-muted jn-details-last">{{lastSuccess}}</span>{{/if}}
+              <span class="jn-details-toggle">{{localize "JDRNINJA.overlay.details"}} <i class="fa-solid fa-chevron-right jn-chevron" aria-hidden="true"></i></span>
+            </summary>
+            <dl class="jn-diagnostics" aria-live="polite">
+              {{#each rows}}
+                <div class="jn-diagnostic">
+                  <dt>{{label}}</dt>
+                  <dd>{{text}}</dd>
+                </div>
+              {{/each}}
+            </dl>
+          </details>
+        {{else}}
+          {{#if hasDiagnostics}}
+            {{!-- A check failed: the lines are open, a pill only on the one that needs attention. --}}
+            <dl class="jn-diagnostics" aria-live="polite">
+              {{#each rows}}
+                <div class="jn-diagnostic">
+                  <dt>{{label}}</dt>
+                  <dd>
+                    {{#if pill}}<span class="jn-pill jn-pill--{{pill.level}}"><i class="fa-solid {{pill.icon}}" aria-hidden="true"></i> {{pill.label}}</span> {{/if}}{{text}}
+                  </dd>
+                </div>
+              {{/each}}
+            </dl>
+          {{/if}}
+          {{#if lastSuccess}}<p class="jn-muted">{{lastSuccess}}</p>{{/if}}
         {{/if}}
-        {{#if lastSuccess}}<p class="jn-muted">{{lastSuccess}}</p>{{/if}}
         {{#if lastError}}<p class="notice notice-warning">{{lastError}}</p>{{/if}}
       </section>
     {{/if}}

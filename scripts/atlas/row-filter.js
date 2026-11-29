@@ -78,6 +78,8 @@ export function targetFromLookup(item) {
   return {
     id, name: text(item.name), campaignId: idKey(item.campaignId), campaignName: text(item.campaignName),
     publicUrl: webAddress(item.publicUrl), workshopUrl: webAddress(item.workshopUrl),
+    // Who manages the sheet: an item without the field (an older site) is managed by Foundry, as before.
+    managedBy: item.managedBy === "site" ? "site" : "foundry",
   };
 }
 

@@ -4,7 +4,9 @@ import { TARGET } from "../scripts/creatures/contract.js";
 
 export const ACCOUNT_NAME = "Demo GM";
 export const ATLAS_WORLD = "The Sunken Crown";
-export const SYNCED_AT = "2026-10-08T19:30:00.000Z";
+export const SYNCED_AT = "2026-11-24T20:15:00.000Z";
+/** The dnd5e versions whose worlds may import what the site generates (the lower bound included, the upper one excluded). */
+export const TARGET_RANGE = { systemVersionMin: "5.3.3", systemVersionBelow: "7.0.0" };
 export const MONSTER_RESULT_ID = "019d9365-3c00-7000-8000-00000000a001";
 
 export function capabilities() {
@@ -16,28 +18,48 @@ export function capabilities() {
 
 const choice = (id, label, description = null) => ({ id, label, description });
 const RATINGS = ["1/2", "1", "2", "3", "4", "5", "6", "8", "10"];
-const FAMILIES = [choice("monstruosite", "Monstruosité"), choice("bete", "Bête"), choice("mort-vivant", "Mort-vivant")];
-const ROLES = [choice("brute", "Brute", "Encaisse les coups et frappe fort au corps à corps."),
-  choice("mobile", "Escarmoucheur", "Harcèle à distance et change souvent de position."),
-  choice("controle", "Contrôleur", "Entrave les héros avec des zones et des états.")];
-const ENVIRONMENTS = [choice("foret", "Forêt"), choice("marais", "Marais"), choice("souterrain", "Souterrain")];
-const PROFILES = [choice("standard", "Standard", "Une créature seule ou en groupe, sans actions légendaires."),
-  choice("legendary", "Légendaire"), choice("legendaryLair", "Légendaire avec antre")];
+/** The labels the catalog answers in the interface language of the request: French, or English for any other language. */
+const LABELS = {
+  fr: {
+    family: [["monstruosite", "Monstruosité"], ["bete", "Bête"], ["mort-vivant", "Mort-vivant"]],
+    role: [["brute", "Brute", "Encaisse les coups et frappe fort au corps à corps."],
+      ["mobile", "Escarmoucheur", "Harcèle à distance et change souvent de position."],
+      ["controle", "Contrôleur", "Entrave les héros avec des zones et des états."]],
+    environment: [["foret", "Forêt"], ["marais", "Marais"], ["souterrain", "Souterrain"]],
+    combatProfile: [["standard", "Standard", "Une créature seule ou en groupe, sans actions légendaires."],
+      ["legendary", "Légendaire"], ["legendaryLair", "Légendaire avec antre"]],
+    rating: id => `FP ${id}`, language: [["en", "Anglais"], ["fr", "Français"]],
+    units: [["imperial", "Impériales (pieds)"], ["metric", "Métriques (mètres)"]],
+  },
+  en: {
+    family: [["monstruosite", "Monstrosity"], ["bete", "Beast"], ["mort-vivant", "Undead"]],
+    role: [["brute", "Brute", "Takes the hits and strikes hard in melee."],
+      ["mobile", "Skirmisher", "Harasses from a distance and keeps changing position."],
+      ["controle", "Controller", "Hinders the heroes with zones and conditions."]],
+    environment: [["foret", "Forest"], ["marais", "Swamp"], ["souterrain", "Underground"]],
+    combatProfile: [["standard", "Standard", "One creature or a group, without legendary actions."],
+      ["legendary", "Legendary"], ["legendaryLair", "Legendary with a lair"]],
+    rating: id => `CR ${id}`, language: [["en", "English"], ["fr", "French"]],
+    units: [["imperial", "Imperial (feet)"], ["metric", "Metric (meters)"]],
+  },
+};
+const choices = list => list.map(([id, label, description]) => choice(id, label, description ?? null));
 
-/** Monster labels stay in French, as the live catalog provides them; the generated sheet follows `language`. */
+/** The catalog follows the interface language (`language`: fr, or en for any other); the generated sheet follows it too. */
 export function monsterCatalog(language = "en") {
+  const labels = LABELS[language] ?? LABELS.en;
   const combinations = [];
-  for (const family of FAMILIES) for (const role of ROLES) for (const environment of ENVIRONMENTS) {
-    combinations.push({ family: family.id, role: role.id, environment: environment.id, combatProfile: "standard", challengeRatings: RATINGS });
-    for (const combatProfile of ["legendary", "legendaryLair"]) combinations.push({ family: family.id, role: role.id,
-      environment: environment.id, combatProfile, challengeRatings: ["5", "6", "8", "10"] });
+  for (const [family] of labels.family) for (const [role] of labels.role) for (const [environment] of labels.environment) {
+    combinations.push({ family, role, environment, combatProfile: "standard", challengeRatings: RATINGS });
+    for (const combatProfile of ["legendary", "legendaryLair"]) combinations.push({ family, role, environment, combatProfile,
+      challengeRatings: ["5", "6", "8", "10"] });
   }
-  return { contractVersion: 1, status: "ok", generatorKind: "monster", catalogVersion: "monster-showcase-v1", labelLanguage: "fr",
+  return { contractVersion: 1, status: "ok", generatorKind: "monster", catalogVersion: "monster-showcase-v1", labelLanguage: language, targetRange: TARGET_RANGE,
     defaults: { challengeRating: "5", role: "brute", family: "monstruosite", environment: "foret", combatProfile: "standard",
       language, units: language === "fr" ? "metric" : "imperial" },
-    choices: { challengeRating: RATINGS.map(id => choice(id, `FP ${id}`)), role: ROLES, family: FAMILIES, environment: ENVIRONMENTS,
-      combatProfile: PROFILES, language: [choice("en", "Anglais"), choice("fr", "Français")],
-      units: [choice("imperial", "Impériales (pieds)"), choice("metric", "Métriques (mètres)")] },
+    choices: { challengeRating: RATINGS.map(id => choice(id, labels.rating(id))), role: choices(labels.role), family: choices(labels.family),
+      environment: choices(labels.environment), combatProfile: choices(labels.combatProfile), language: choices(labels.language),
+      units: choices(labels.units) },
     constraints: { supportedCombinations: combinations } };
 }
 
@@ -108,24 +130,66 @@ export function monsterSource(language = "en") {
 
 export function monsterResult(body) {
   return { contractVersion: 1, status: "generated", requestId: body.requestId, resultId: MONSTER_RESULT_ID, generatorKind: "monster",
-    generatorVersion: "showcase-v1", catalogVersion: body.catalogVersion, target: TARGET, generatedAtUtc: SYNCED_AT,
+    generatorVersion: "showcase-v1", catalogVersion: body.catalogVersion, target: TARGET, targetRange: TARGET_RANGE, generatedAtUtc: SYNCED_AT,
     requestedOptions: { ...body.options }, resolvedOptions: { ...body.options }, source: monsterSource(body.options.language) };
 }
 
-/** Player characters of the Atlas campaign. `linked` actors are linked before "Sync all" runs. */
+/**
+ * Player characters of the Atlas campaign. `linked` actors carry the link to their Atlas character; `sheet` says whether the
+ * link remembers the sheet as it stands now ("current": nothing to send) or an older one ("stale": listed as « Sheet changed »).
+ */
 export const HEROES = [
-  { name: "Aldric Venn", img: "icons/svg/sword.svg", linked: "atlas-aldric", inspired: true },
-  { name: "Mira Thornfield", img: "icons/svg/mage-shield.svg", linked: "atlas-mira" },
-  { name: "Brother Osk", img: "icons/svg/holy-shield.svg", linked: "atlas-osk" },
+  { name: "Aldric Venn", img: "icons/svg/sword.svg", linked: "atlas-aldric", sheet: "stale", inspired: true },
+  { name: "Mira Thornfield", img: "icons/svg/mage-shield.svg", linked: "atlas-mira", sheet: "current" },
+  { name: "Brother Osk", img: "icons/svg/holy-shield.svg", linked: "atlas-osk", sheet: "stale" },
   { name: "Sefa Dunmore", img: "icons/svg/cowled.svg", linked: null },
 ];
 
+export const ATLAS_WORLD_ID = "sunken-crown";
+export const ATLAS_CAMPAIGN_ID = "sunken-crown-main";
+
+/**
+ * The world's articles as the site lists them. `base` is the version the Foundry journal last synced (`journal: false` has no
+ * journal yet), `edited` says the journal was changed in Foundry since: together they give each row of the To do list its state.
+ */
+export const ARTICLES = [
+  { id: "art-drowned-bell", title: "The Drowned Bell", type: "Place", access: "public", version: 5, journal: true, base: 4, edited: false },
+  { id: "art-isolde-vane", title: "Captain Isolde Vane", type: "Character", access: "members", version: 3, journal: true, base: 2, edited: false },
+  { id: "art-saltmere", title: "Harbour of Saltmere", type: "Place", access: "public", version: 7, journal: true, base: 7, edited: true },
+  { id: "art-tide-cult", title: "The Tide Cult", type: "Faction", access: "members", version: 9, journal: true, base: 8, edited: true },
+  { id: "art-rumours", title: "Saltmere Rumours", type: "Note", access: "public", version: 2, journal: true, base: 2, edited: false },
+  { id: "art-lighthouse", title: "The Pale Lighthouse", type: "Place", access: "public", version: 4, journal: true, base: 4, edited: false },
+  { id: "art-corvane", title: "House Corvane", type: "Faction", access: "public", version: 6, journal: true, base: 6, edited: false },
+  { id: "art-divers", title: "Pearl Divers' Guild", type: "Faction", access: "public", version: 1, journal: false },
+  { id: "art-lantern-road", title: "The Lantern Road", type: "Place", access: "members", version: 1, journal: false },
+];
+/** A journal of the GM that is not an article yet, in the Atlas folder of its type: listed under « New in Foundry ». */
+export const FOUNDRY_ONLY = [{ title: "Session 4: the Flooded Crypt", type: "Note" }];
+export const articleText = (article, edited = false) => `<p>${edited ? "Revised at the table: " : ""}${article.title} as the party found it on the quay.</p>`;
+export const ARTICLES_SYNCED_AT = "2026-11-24T20:15:00.000Z";
+export const ARTICLES_UPDATED_AT = "2026-11-27T21:40:00.000Z";
+
+const ENVELOPE = { contractVersion: 2, status: "OK" };
+
 export const atlas = {
-  whoami: () => ({ contractVersion: 1, status: "OK", world: { id: "sunken-crown", name: ATLAS_WORLD }, tier: { allowed: true } }),
-  campaigns: () => ({ contractVersion: 1, status: "OK", items: [
-    { id: "sunken-crown", name: ATLAS_WORLD, characterCount: 4 },
+  whoami: () => ({ ...ENVELOPE, account: { displayName: ACCOUNT_NAME } }),
+  worlds: () => ({ ...ENVELOPE, items: [
+    { id: ATLAS_WORLD_ID, title: ATLAS_WORLD, slug: "the-sunken-crown", languageCode: "en", state: "published", canSync: true,
+      articleCount: ARTICLES.length, campaignCount: 2 }] }),
+  campaigns: () => ({ ...ENVELOPE, items: [
+    { id: ATLAS_CAMPAIGN_ID, name: ATLAS_WORLD, characterCount: 4 },
     { id: "ashen-road", name: "One-shot: The Ashen Road", characterCount: 2 }] }),
-  push: () => ({ contractVersion: 1, status: "OK", syncedAtUtc: SYNCED_AT }),
+  /** The lookup of the linked characters: the campaign and the two addresses the window shows. */
+  lookup: ids => ({ ...ENVELOPE, items: HEROES.filter(hero => hero.linked && ids.includes(hero.linked)).map(hero => ({
+    id: hero.linked, name: hero.name, campaignId: ATLAS_CAMPAIGN_ID, campaignName: ATLAS_WORLD, managedBy: "foundry",
+    publicUrl: `https://www.jdr.ninja/atlas/campagne/the-sunken-crown/sunken-crown-main/personnage/${hero.linked}`,
+    workshopUrl: `https://www.jdr.ninja/atlas/atelier/monde/${ATLAS_WORLD_ID}/campagne/${ATLAS_CAMPAIGN_ID}/personnage/${hero.linked}` })) }),
+  /** The manifest: every live article, one page, no body. */
+  manifest: () => ({ ...ENVELOPE, items: ARTICLES.map(article => ({ id: article.id, title: article.title, slug: article.id.replace(/^art-/, ""),
+    entryType: article.type, access: article.access, parentId: null, rowVersion: article.version, updatedAtUtc: ARTICLES_UPDATED_AT,
+    lastEditedBy: ACCOUNT_NAME, included: true })), nextCursor: "c2hvd2Nhc2U", hasMore: false,
+    counts: { articles: ARTICLES.length, drafts: 0, gmSecrets: 0 } }),
+  push: () => ({ ...ENVELOPE, syncedAtUtc: SYNCED_AT }),
 };
 
 export function overlayDiagnostics() {

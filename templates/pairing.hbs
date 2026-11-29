@@ -1,0 +1,13 @@
+{{!-- The pairing component: the failure, then the code and approval link while the site waits. The window supplies the
+      heading, the « Connecter mon compte » button and « Annuler »; `pairing` is PairingFlow#context(). --}}
+<div class="jn-pairing-step" data-pairing="{{#if pairing.challenge}}code{{else if pairing.active}}starting{{else}}idle{{/if}}">
+  {{#if pairing.error}}<p role="alert" class="notice notice-error">{{pairing.error}}</p>{{/if}}
+  {{#if pairing.challenge}}
+    <div class="notice notice-info jn-pairing" role="status">
+      <p>{{pairing.instruction}}</p>
+      <p><strong class="jn-pairing-code">{{pairing.challenge.userCode}}</strong> <a href="{{pairing.challenge.verificationUrl}}" target="_blank" rel="noopener noreferrer">{{localize "JDRNINJA.pairing.open"}}</a></p>
+      <p class="jn-muted"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> {{localize "JDRNINJA.pairing.waiting"}}</p>
+      {{#if pairing.grants}}<p class="jn-muted">{{localize "JDRNINJA.sync.connect.grants"}}</p>{{/if}}
+    </div>
+  {{/if}}
+</div>

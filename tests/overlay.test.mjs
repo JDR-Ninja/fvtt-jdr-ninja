@@ -54,7 +54,7 @@ async function advance(ms) {
 }
 beforeEach(() => {
   settings = new Map([['accountOrigin', 'https://www.jdr.ninja'], ['accountToken', 'fixture-account-token'],
-    ['atlasToken', 'fixture-atlas-token'], ['atlasEnabled', false], ['overlayEnabled', true],
+    ['atlasEnabled', false], ['overlayEnabled', true],
     ['overlayForwardFilter', 'allPublic'], ['overlayCardHoldSeconds', '0'], ['overlayTableCommandsEnabled', false]]);
   requests = []; notices = []; writes = []; timers = new Map(); clock = 100000;
   globalThis.game = { user: { isGM: true }, modules: new Map(),
@@ -507,11 +507,13 @@ test("settings changes cancel the appropriate integration and keep account, swit
   game.settings.registerMenu = () => {};
   const calls = [];
   registerSettings({ menus: { connections: ConnectionPanel }, onAtlasChange: () => calls.push("atlas"),
-    onAccountChange: () => calls.push("account"), onOverlaySwitch: () => calls.push("switch"),
+    onAtlasWorldChange: () => calls.push("world"), onAccountChange: () => calls.push("account"), onOverlaySwitch: () => calls.push("switch"),
     onOverlayPreference: () => calls.push("preference") });
   for (const key of ["accountOrigin", "accountToken", "overlayEnabled", "overlayForwardFilter", "overlayCardHoldSeconds",
-    "overlayTableCommandsEnabled", "atlasOrigin", "atlasToken", "atlasEnabled"]) registered.get(key).onChange();
-  assert.deepEqual(calls, ["account", "account", "switch", "preference", "preference", "switch", "atlas", "atlas", "atlas"]);
+    "overlayTableCommandsEnabled", "atlasEnabled", "atlasWorldId"]) registered.get(key).onChange();
+  assert.deepEqual(calls, ["account", "account", "switch", "preference", "preference", "switch", "atlas", "world"]);
+  // Atlas has no credential setting of its own: the account's is the only one.
+  assert(!registered.has("atlasToken") && !registered.has("atlasOrigin"));
 });
 
 test("the overlay settings are not listed in the settings tab: their key, scope, default and choices survive", () => {
@@ -611,16 +613,16 @@ test("the overlay template is localized, escapes server labels and hides table c
     game.i18n.localize = key => strings[key] ?? key;
     const hbs = Handlebars.create(); hbs.registerHelper("localize", key => strings[key] ?? key);
     const context = await new OverlayPanel()._prepareContext();
-    context.hasDiagnostics = context.showDiagnostics = true;
-    context.rows = [{ label: strings["JDRNINJA.overlay.diag.subscription"], message: "<img src=x onerror=fixture()>" },
-      { label: strings["JDRNINJA.overlay.diag.obs"], message: "<img src=y onerror=fixture()>", level: "warning", icon: "fa-triangle-exclamation" }];
-    // A failure text and the account's own error are escaped too.
-    context.status = windowState(overlayState({ enabled: true, account: "retry" }), { retry: control("diagnostics", "Retry", "fa-rotate"),
-      message: "<img src=z onerror=fixture()>" });
+    context.hasDiagnostics = context.showDiagnostics = true; context.allWell = false;
+    context.rows = [{ label: strings["JDRNINJA.overlay.diag.subscription"], text: "<img src=x onerror=fixture()>", pill: null },
+      { label: strings["JDRNINJA.overlay.diag.obs"], text: "<img src=y onerror=fixture()>", pill: { level: "warning", icon: "fa-triangle-exclamation", label: "<img src=w onerror=fixture()>" } }];
+    // A failure text, the account's own error and the sentence of the status line are escaped too.
+    context.status = { ...windowState(overlayState({ enabled: true, account: "retry" }), { retry: control("diagnostics", "Retry", "fa-rotate"),
+      message: "<img src=z onerror=fixture()>" }), line: "<img src=v onerror=fixture()>" };
     const html = hbs.compile(template)(context);
     assert(!html.includes("JDRNINJA."), locale);
-    assert(html.includes("&lt;img")); assert(!html.includes("<img src=x")); assert(!html.includes("<img src=y")); assert(!html.includes("<img src=z"));
-    assert(html.includes("jn-pill--warning") && html.includes("&lt;img src&#x3D;y") && html.includes("&lt;img src&#x3D;z"));
+    assert(html.includes("&lt;img")); for (const name of "xywzv") assert(!html.includes(`<img src=${name}`), name);
+    assert(html.includes("jn-pill--warning") && html.includes("&lt;img src&#x3D;y") && html.includes("&lt;img src&#x3D;z") && html.includes("&lt;img src&#x3D;w") && html.includes("&lt;img src&#x3D;v"));
     assert(html.includes('name="overlayTableCommandsEnabled"'));
     const player = hbs.compile(template)({ ...context, isGM: false });
     assert(!player.includes('name="overlayTableCommandsEnabled"'));
@@ -635,17 +637,15 @@ function accountAnswer(values = {}) {
     overlay: { exists: true, enabled: true, connectedClients: 1 }, tableCommands: { secondsSinceLastPoll: 3 }, ...values };
 }
 
-test("pill levels: a missing subscription or overlay is an error, a missing OBS source or poll a warning, the rest succeeds", () => {
-  const ok = { level: "success", icon: "fa-circle-check" }, warning = { level: "warning", icon: "fa-triangle-exclamation" },
-    error = { level: "error", icon: "fa-circle-xmark" };
-  const pills = status => Object.fromEntries(Object.entries(diagnosticStatus(status)).map(([key, { ok: state, ...pill }]) => [key, [state, pill]]));
-  assert.deepEqual(pills(accountAnswer()), { subscription: [true, ok], overlay: [true, ok], obs: [true, ok], poll: [true, ok] });
-  assert.deepEqual(pills(accountAnswer({ entitled: false })).subscription, [false, error]);
-  assert.deepEqual(pills(accountAnswer({ overlay: { exists: true, enabled: false, connectedClients: 1 } })).overlay, [false, error]);
-  assert.deepEqual(pills(accountAnswer({ overlay: { exists: false, enabled: true, connectedClients: 1 } })).overlay, [false, error]);
-  assert.deepEqual(pills(accountAnswer({ overlay: { exists: true, enabled: true, connectedClients: 0 } })).obs, [false, warning]);
-  assert.deepEqual(pills(accountAnswer({ tableCommands: {} })).poll, [false, warning]);
-  assert.deepEqual(pills(accountAnswer({ tableCommands: { secondsSinceLastPoll: null } })).poll, [false, warning]);
+test("each diagnostics line only says whether it passes: a missing subscription or overlay, no OBS source, no recent poll", () => {
+  const passes = status => Object.fromEntries(Object.entries(diagnosticStatus(status)).map(([key, line]) => [key, line.ok]));
+  assert.deepEqual(passes(accountAnswer()), { subscription: true, overlay: true, obs: true, poll: true });
+  assert.equal(passes(accountAnswer({ entitled: false })).subscription, false);
+  assert.equal(passes(accountAnswer({ overlay: { exists: true, enabled: false, connectedClients: 1 } })).overlay, false);
+  assert.equal(passes(accountAnswer({ overlay: { exists: false, enabled: true, connectedClients: 1 } })).overlay, false);
+  assert.equal(passes(accountAnswer({ overlay: { exists: true, enabled: true, connectedClients: 0 } })).obs, false);
+  assert.equal(passes(accountAnswer({ tableCommands: {} })).poll, false);
+  assert.equal(passes(accountAnswer({ tableCommands: { secondsSinceLastPoll: null } })).poll, false);
   // A partial answer never throws, and every line of it reads as missing.
   assert.deepEqual(Object.values(diagnosticStatus({ account: "Partial" })).map(line => line.ok), [false, false, false, false]);
 });
@@ -659,22 +659,36 @@ test("the last accepted send is dated in Foundry's language, without seconds", (
   assert.match(formatMoment(moment, "not_a_locale", { timeZone: "UTC" }), /2026/);
 });
 
-test("each diagnostics line carries its pill beside its message; the account is no line of its own, and players get no poll line", async () => {
-  const label = key => copy[`JDRNINJA.overlay.diag.${key}`];
+/** The diagnostics lines of a window as [key, pill label or null, text]. */
+const linesOf = context => context.rows.map(row => [row.key, row.pill?.label ?? null, row.text]);
+const wordOf = key => copy[`JDRNINJA.${key}`];
+
+test("a line that needs attention has a short state and its sentence; a line that is fine is plain text, and the account is no line of its own", async () => {
+  settings.set("overlayTableCommandsEnabled", true);
   const panel = new OverlayPanel();
   panel._diagnostics = accountAnswer({ overlay: { exists: true, enabled: true, connectedClients: 0 } });
   const context = await panel._prepareContext();
-  assert.deepEqual(context.rows.map(row => [row.label, row.level]), [[label("subscription"), "success"],
-    [label("overlay"), "success"], [label("obs"), "warning"], [label("poll"), "success"]]);
-  assert(!context.rows.some(row => row.label === label("account") || row.message === "Fixture GM"), "the account name is Connections' business");
-  assert.equal(context.rows[2].message, copy["JDRNINJA.overlay.diag.obsMissing"]);
-  assert.equal(context.rows[2].icon, "fa-triangle-exclamation");
+  assert.deepEqual(linesOf(context), [
+    ["subscription", null, wordOf("overlay.diag.allowed")],
+    ["overlay", null, wordOf("panel.state.active")],
+    ["obs", wordOf("overlay.noSource"), wordOf("overlay.noObsSourceHint")],
+    ["poll", null, wordOf("overlay.diag.pollRecent").replace("{seconds}", "3")]]);
+  assert.deepEqual(context.rows.map(row => row.label), ["subscription", "overlay", "obs", "poll"].map(key => wordOf(`overlay.diag.${key}`)));
+  assert(!context.rows.some(row => row.text === "Fixture GM"), "the account name is Connections' business");
+  assert.equal(context.rows[2].pill.icon, "fa-triangle-exclamation");
+  // The refusals: no subscription is a state to act on, never shown as an error.
   panel._diagnostics = accountAnswer({ entitled: false, overlay: { exists: false } });
   const refused = await panel._prepareContext();
-  assert.deepEqual(refused.rows.slice(0, 2).map(row => [row.level, row.message]), [["error", copy["JDRNINJA.overlay.error.notEntitled"]],
-    ["error", copy["JDRNINJA.overlay.error.overlayDisabled"]]]);
-  game.user.isGM = false;
-  assert.equal((await panel._prepareContext()).rows.some(row => row.label === label("poll")), false);
+  assert.deepEqual(linesOf(refused).slice(0, 2), [["subscription", wordOf("panel.state.subscriptionRequired"), wordOf("overlay.error.notEntitled")],
+    ["overlay", wordOf("panel.state.attention"), wordOf("overlay.error.overlayDisabled")]]);
+  assert(refused.rows.every(row => row.pill === null || row.pill.level === "warning"), "no line is an error");
+  // The command poll only matters to a GM who switched the table draws on.
+  panel._diagnostics = accountAnswer();
+  assert.equal((await panel._prepareContext()).rows.some(row => row.key === "poll"), true);
+  settings.set("overlayTableCommandsEnabled", false);
+  assert.equal((await panel._prepareContext()).rows.some(row => row.key === "poll"), false, "table draws off: nothing to poll");
+  settings.set("overlayTableCommandsEnabled", true); game.user.isGM = false;
+  assert.equal((await panel._prepareContext()).rows.some(row => row.key === "poll"), false, "a player has no poll line");
   // The last send reads like the rest of the window: Foundry's language, no seconds.
   settings.set("overlayLastSuccessAt", Date.UTC(2026, 9, 8, 19, 30, 45));
   const { lastSuccess } = await panel._prepareContext();
@@ -685,28 +699,106 @@ test("the diagnostics show whether the Dice So Nice look reaches the overlay, an
   const label = copy["JDRNINJA.overlay.diag.dice"];
   const panel = new OverlayPanel();
   panel._diagnostics = accountAnswer({ overlay: { exists: true, enabled: true, connectedClients: 1 } });
-  const diceRow = async () => (await panel._prepareContext()).rows.find(row => row.label === label);
+  const diceRow = async () => (await panel._prepareContext()).rows.find(row => row.key === "dice");
   assert.equal(await diceRow(), undefined);
   game.user = dsn64User("gm", {}, { isGM: true });
   game.modules = new Map([["dice-so-nice", { active: true, version: "9.0.0" }]]);
   game.dice3d = fakeDsn64();
-  assert.deepEqual(await diceRow(), { label, message: copy["JDRNINJA.overlay.diag.diceOk"], level: "success", icon: "fa-circle-check" });
+  assert.deepEqual(await diceRow(), { key: "dice", label, text: copy["JDRNINJA.overlay.diag.diceOk"], ok: true, pill: null });
   game.dice3d = { DiceFactory: fakeDsn().DiceFactory };
   const unreadable = await diceRow();
-  assert.equal(unreadable.level, "warning");
-  assert.match(unreadable.message, /^Impossible de lire les réglages d'apparence de Dice So Nice 9\.0\.0\./);
+  assert.equal(unreadable.ok, false); assert.equal(unreadable.pill.level, "warning");
+  assert.equal(unreadable.pill.label, wordOf("panel.state.attention"));
+  assert.match(unreadable.text, /^Impossible de lire les réglages d'apparence de Dice So Nice 9\.0\.0\./);
+  // It needs attention and names itself on the status line, but it does not keep a test roll from reaching the stream.
+  const context = await panel._prepareContext();
+  assert.equal(context.status.state, "actionRequired"); assert.equal(context.status.line, unreadable.text);
+  assert.equal(context.canTest, true);
+});
+
+const OVERLAY_LOCALES = ["fr", "en", "es", "de", "it"];
+async function overlayHtml(locale, { gm = true } = {}) {
+  const strings = JSON.parse(await readFile(new URL(`../lang/${locale}.json`, import.meta.url), "utf8"));
+  game.i18n.localize = key => strings[key] ?? key;
+  game.i18n.format = (key, values) => (strings[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? `{${name}}`);
+  game.user.isGM = gm;
+  const hbs = Handlebars.create(); hbs.registerHelper("localize", key => strings[key] ?? key);
+  const template = await readFile(new URL("../templates/overlay.hbs", import.meta.url), "utf8");
+  const panel = new OverlayPanel();
+  return { strings, hbs, template, panel, render: async () => { const context = await panel._prepareContext(); return { context, html: hbs.compile(template)(context) }; } };
+}
+const flatten = html => html.replace(/\s+/g, " ");
+
+test("O1, all is well: the status line says « Actif », the diagnostic is one line, and the lines wait behind « Détails »", async () => {
+  settings.set("overlayTableCommandsEnabled", true);
+  settings.set("overlayLastSuccessAt", Date.UTC(2026, 9, 15, 20, 25));
+  for (const locale of OVERLAY_LOCALES) {
+    const o = await overlayHtml(locale);
+    o.panel._diagnostics = accountAnswer();
+    const { context, html } = await o.render(), flat = flatten(html), esc = Handlebars.escapeExpression;
+    assert(!html.includes("JDRNINJA."), locale);
+    assert.equal(context.allWell, true); assert.equal(context.status.state, "active"); assert.equal(context.status.line, undefined);
+    assert.equal(context.status.pill.label, o.strings["JDRNINJA.panel.state.active"]);
+    assert.equal(context.canTest, true);
+    // One pill in the status line and one « all well » pill: no four green pills holding sentences.
+    assert.equal((html.match(/class="jn-pill /g) ?? []).length, 2, locale);
+    const details = /<details class="jn-details"([^>]*)>([\s\S]*?)<\/details>/.exec(html);
+    assert(details, locale);
+    assert(!/\bopen\b/.test(details[1]), `${locale}: closed`);
+    const summary = /<summary>([\s\S]*?)<\/summary>/.exec(details[2])[1];
+    assert(flatten(summary).includes(`<span class="jn-pill jn-pill--success"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${esc(o.strings["JDRNINJA.overlay.allWell"])}</span>`), locale);
+    assert(summary.includes(esc(context.lastSuccess)) && context.lastSuccess.length > 0, locale);
+    assert(summary.includes(esc(o.strings["JDRNINJA.overlay.details"])), locale);
+    // Behind the toggle: the lines as plain text, every one of them, with no pill.
+    const lines = details[2].slice(details[2].indexOf("</summary>"));
+    assert.equal((lines.match(/<dt>/g) ?? []).length, 4, locale);
+    assert(!lines.includes("jn-pill"), `${locale}: plain text`);
+    for (const key of ["subscription", "overlay", "obs", "poll"]) assert(lines.includes(`<dt>${esc(o.strings[`JDRNINJA.overlay.diag.${key}`])}</dt>`), `${locale} ${key}`);
+    assert(lines.includes(`<dd>${esc(o.strings["JDRNINJA.overlay.diag.allowed"])}</dd>`), locale);
+    // Two buttons in the footer, the primary first and enabled, at their natural width.
+    const footer = html.slice(html.indexOf("<footer"));
+    assert.deepEqual([...footer.matchAll(/data-action="(\w+)"/g)].map(match => match[1]), ["testRoll", "diagnostics"], locale);
+    assert.doesNotMatch(footer, /disabled/);
+    assert.equal((html.match(/class="bright"/g) ?? []).length, 1);
+    assert(!flat.includes("notice"), `${locale}: nothing to explain`);
+  }
+});
+
+test("O2, something is wrong: the line names the first problem, the lines open by themselves, a pill only where it is needed, and the test roll waits", async () => {
+  settings.set("overlayTableCommandsEnabled", true);
+  settings.set("overlayLastSuccessAt", Date.UTC(2026, 9, 15, 20, 25));
+  for (const locale of OVERLAY_LOCALES) {
+    const o = await overlayHtml(locale);
+    o.panel._diagnostics = accountAnswer({ overlay: { exists: true, enabled: true, connectedClients: 0 } });
+    const { context, html } = await o.render(), flat = flatten(html), esc = Handlebars.escapeExpression;
+    assert(!html.includes("JDRNINJA."), locale);
+    assert.equal(context.allWell, false);
+    assert.equal(context.status.state, "actionRequired");
+    // The pill and the sentence share the status line: « Action requise » and « No OBS source is connected. ».
+    const line = flat.slice(0, flat.indexOf("<section"));
+    assert(line.includes(`<span class="jn-pill jn-pill--warning" role="status"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(o.strings["JDRNINJA.panel.state.attention"])}</span>`), locale);
+    assert(line.includes(`<p class="jn-status-sentence" role="status">${esc(o.strings["JDRNINJA.overlay.noObsSource"])}</p>`), locale);
+    assert(!line.includes("notice"), `${locale}: a sentence beside the pill, not a box`);
+    // No fold: the lines are there. Exactly one pill among them, on the line that needs attention, with the way out as text.
+    assert(!html.includes("<details"), locale);
+    const dl = /<dl class="jn-diagnostics"[^>]*>([\s\S]*?)<\/dl>/.exec(html)[1];
+    assert.equal((dl.match(/class="jn-pill /g) ?? []).length, 1, locale);
+    const obs = flatten(/<dt>[^<]*<\/dt>\s*<dd>((?:(?!<\/dd>)[\s\S])*jn-pill(?:(?!<\/dd>)[\s\S])*)<\/dd>/.exec(dl)[1]);
+    assert(obs.includes(esc(o.strings["JDRNINJA.overlay.noSource"])) && obs.includes(esc(o.strings["JDRNINJA.overlay.noObsSourceHint"])), locale);
+    assert(dl.includes(`<dt>${esc(o.strings["JDRNINJA.overlay.diag.obs"])}</dt>`));
+    assert(html.includes(esc(context.lastSuccess)), locale);
+    // The primary button is there and disabled; the check stays available.
+    assert.match(html, /<button type="button" class="bright" data-action="testRoll"[^>]*disabled>/, locale);
+    assert.match(html, /<button type="button" data-action="diagnostics"\s*>/, locale);
+    assert.equal(context.canTest, false);
+  }
 });
 
 test("the overlay window is one layout: a status line, three titled sections, and a footer whose one primary action is the test roll", async () => {
-  const template = await readFile(new URL("../templates/overlay.hbs", import.meta.url), "utf8");
-  for (const locale of ["fr", "en", "es", "de", "it"]) {
-    const strings = JSON.parse(await readFile(new URL(`../lang/${locale}.json`, import.meta.url), "utf8"));
-    game.i18n.localize = key => strings[key] ?? key;
-    const hbs = Handlebars.create(); hbs.registerHelper("localize", key => strings[key] ?? key);
-    const panel = new OverlayPanel();
-    panel._diagnostics = accountAnswer({ entitled: false });
-    const html = hbs.compile(template)(await panel._prepareContext());
-    const flat = html.replace(/\s+/g, " "), esc = value => Handlebars.escapeExpression(value);
+  for (const locale of OVERLAY_LOCALES) {
+    const o = await overlayHtml(locale);
+    o.panel._diagnostics = accountAnswer({ entitled: false });
+    const { html } = await o.render(), flat = flatten(html), esc = Handlebars.escapeExpression, strings = o.strings;
     assert(!html.includes("JDRNINJA."), locale);
     // No frames: sections replace fieldsets, in a scrolling layout with a fixed footer.
     assert.match(html, /^<div class="standard-form jn-layout jn-overlay">/);
@@ -720,9 +812,16 @@ test("the overlay window is one layout: a status line, three titled sections, an
     assert.deepEqual(titles.map(match => match[2]), [strings["JDRNINJA.overlay.sendingTitle"], strings["JDRNINJA.overlay.tablesTitle"],
       strings["JDRNINJA.overlay.diagnostics"]], locale);
     assert(titles.every(match => /fa-(solid|brands) fa-/.test(match[1])), "each title has its icon");
-    // The Twitch section's title is not repeated by its checkbox label.
+    // The Twitch section's title is not repeated by its switch's label.
     assert.notEqual(strings["JDRNINJA.overlay.tablesTitle"], strings["JDRNINJA.overlay.tablesEnable"], locale);
     assert(flat.includes(`<label for="jdr-ninja-overlay-tables">${esc(strings["JDRNINJA.overlay.tablesEnable"])}</label>`), locale);
+    // The two settings are rows with a rule between them, not boxes; the hint of the first sits under them.
+    const rows = /<div class="jn-rows">([\s\S]*?)<p class="hint">/.exec(html)?.[1] ?? "";
+    assert.equal((rows.match(/class="form-group jn-row"/g) ?? []).length, 2, locale);
+    assert(html.includes(`<p class="hint">${esc(strings["JDRNINJA.overlay.filterHint"])}</p>`), locale);
+    assert(!html.includes("jn-card"), locale);
+    // The link to the commands is flat: a link in a button's clothes, not a button of the toolbar.
+    assert.match(html, /<button type="button" class="jn-link" data-action="commands">/, locale);
     // One primary button, the test roll, in the footer; the other actions are never primary, and none sits in the footer
     // but the diagnostics read (and Cancel while busy): « Configure the connections » only appears as a blocked state's action.
     const buttons = [...html.matchAll(/<button[^>]*>/g)].map(match => match[0]);
@@ -742,13 +841,10 @@ test("the overlay window is one layout: a status line, three titled sections, an
       assert(!removed || !flat.includes(esc(removed)), `${locale}: ${key}`);
     }
     assert(!flat.includes(`<dt>${esc(strings["JDRNINJA.overlay.diag.account"])}</dt>`), `${locale}: no account line`);
-    // The diagnostics keep their table and live region.
+    // The diagnostics keep their table and live region; a refused subscription is a state with a short pill, never an error.
     assert(flat.includes('<dl class="jn-diagnostics" aria-live="polite">'));
-    // Pills carry the level, an icon and the message.
-    assert(flat.includes('<span class="jn-pill jn-pill--error"><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> '
-      + `${esc(strings["JDRNINJA.overlay.error.notEntitled"])}</span>`), locale);
-    assert(flat.includes('<span class="jn-pill jn-pill--success"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> '
-      + `${esc(strings["JDRNINJA.overlay.diag.overlayActive"])}</span>`), locale);
+    assert(flat.includes(`<span class="jn-pill jn-pill--warning"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(strings["JDRNINJA.panel.state.subscriptionRequired"])}</span> ${esc(strings["JDRNINJA.overlay.error.notEntitled"])}`), locale);
+    assert(!html.includes("jn-pill--error"), `${locale}: nothing is an error`);
     // Hooks the code and the screenshot tool use: the filter, the delay and the table draws have their only control here.
     for (const hook of ['name="overlayForwardFilter"', 'name="overlayCardHoldSeconds"',
       'name="overlayTableCommandsEnabled"', 'data-action="diagnostics"', 'data-action="testRoll"', 'data-action="commands"']) {
@@ -767,8 +863,8 @@ test("the overlay window is one layout: a status line, three titled sections, an
 });
 
 test("a player has no Twitch section, and the footer keeps the test roll and the diagnostics read", async () => {
-  const template = await readFile(new URL("../templates/overlay.hbs", import.meta.url), "utf8");
   const hbs = Handlebars.create(); hbs.registerHelper("localize", key => copy[key] ?? key);
+  const template = await readFile(new URL("../templates/overlay.hbs", import.meta.url), "utf8");
   game.user.isGM = false;
   const panel = new OverlayPanel();
   panel._diagnostics = accountAnswer();
@@ -1027,10 +1123,10 @@ test("a window keeps the label and icon of the check it replaces with its own, a
   const compatibility = { compatible: true };
   // A Connections check becomes the window's own, under the label the row gave it: only the name is the window's.
   assert.deepEqual(offer(windowState(creatureState({ compatibility, access: null }), { retry })), ["diagnostics", word("button.check"), "fa-rotate"]);
-  assert.deepEqual(offer(windowState(atlasState({ enabled: true, configured: true }), { retry })), ["diagnostics", word("button.check"), "fa-rotate"]);
+  assert.deepEqual(offer(windowState(atlasState({ enabled: true, account: "verified" }), { retry })), ["diagnostics", word("button.check"), "fa-rotate"]);
   assert.deepEqual(offer(windowState(creatureState({ compatibility, access: null, result: { ok: false, reason: "network" } }), { retry })),
     ["diagnostics", word("button.retry"), "fa-rotate"]);
-  assert.deepEqual(offer(windowState(atlasState({ enabled: true, configured: true, result: { ok: false, reason: "network" } }), { retry })),
+  assert.deepEqual(offer(windowState(atlasState({ enabled: true, account: "verified", result: { ok: false, reason: "network" } }), { retry })),
     ["diagnostics", word("button.retry"), "fa-rotate"]);
   assert.equal(windowState(creatureState({ compatibility, access: null }), {}).step.action, undefined, "without a retry the row has no action");
   // A saved token nothing has answered for: « Needs verification », no sentence, and the check.
@@ -1122,9 +1218,11 @@ test("a refused test roll is reported once: a state that already says it hides t
     held.pending[1].resolve({ ok: true, data: accountAnswer({ overlay: { exists: false, enabled: false, connectedClients: 0 } }) });
     await test;
     const context = await panel._prepareContext();
-    assert.equal(context.error, copy["JDRNINJA.overlay.error.overlayDisabled"]);
+    // The status line names the overlay that is not active, so the same sentence is not repeated as an alert beside it.
+    assert.equal(context.status.state, "actionRequired");
+    assert.equal(context.status.line, copy["JDRNINJA.overlay.error.overlayDisabled"]);
+    assert.equal(context.error, "");
     assert.deepEqual(notices, [copy["JDRNINJA.overlay.error.overlayDisabled"]]);
-    assert.equal(context.status.state, "active");
     // The state's own message covers a refusal it already says: no second alert beside the status line.
     panel._error = copy["JDRNINJA.overlay.error.notEntitled"];
     panel._diagnostics = accountAnswer({ entitled: false });

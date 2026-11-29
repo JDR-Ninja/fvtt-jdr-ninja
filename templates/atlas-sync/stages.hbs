@@ -1,0 +1,88 @@
+{{!-- The screens before the lists: loading, S1 connect, S2 Atlas off, S3 the world and the first import, S4 the job, S11 blocked. --}}
+{{#if is.loading}}
+  <div class="jn-stage jn-stage-center" data-state="loading">
+    <p class="jn-muted"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> {{localize "JDRNINJA.atlas.app.loading"}}</p>
+  </div>
+{{/if}}
+
+{{#if is.connect}}
+  <div class="jn-stage jn-stage-center" data-state="connect">
+    <h3 class="jn-stage-title">{{connect.heading}}</h3>
+    {{#if connect.idle}}
+      <p class="jn-muted jn-stage-text">{{connect.grants}}</p>
+      <button type="button" class="bright" data-action="pair"><i class="fa-solid fa-link" aria-hidden="true"></i> {{connect.button}}</button>
+    {{/if}}
+    {{#if connect.pairing.active}}{{#unless connect.pairing.challenge}}<p class="jn-muted"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> {{localize "JDRNINJA.pairing.waiting"}}</p>{{/unless}}{{/if}}
+    {{#if connect.showPairing}}<div class="jn-well">{{> "modules/jdr-ninja/templates/pairing.hbs" pairing=connect.pairing}}</div>{{/if}}
+  </div>
+  {{#if connect.pairing.active}}
+    <footer class="form-footer jn-footer"><span class="jn-footer-spacer"></span><button type="button" data-action="cancelPairing">{{connect.cancel}}</button></footer>
+  {{/if}}
+{{/if}}
+
+{{#if is.enable}}
+  <div class="jn-stage jn-stage-center" data-state="enable">
+    <h3 class="jn-stage-title">{{enable.heading}}</h3>
+    <p class="jn-muted jn-stage-text">{{enable.text}}</p>
+    <button type="button" class="bright" data-action="enable" {{#if busy}}disabled{{/if}}>{{enable.button}}</button>
+  </div>
+{{/if}}
+
+{{#if is.world}}
+  <div class="jn-stage jn-stage-center" data-state="world">
+    <h3 class="jn-stage-title">{{world.text}}</h3>
+    {{#if world.empty}}<a href="{{world.href}}" target="_blank" rel="noopener noreferrer">{{world.link}}</a>{{/if}}
+  </div>
+{{/if}}
+
+{{#if is.blocked}}
+  <div class="jn-stage jn-stage-center" data-state="blocked">
+    <h3 class="jn-stage-title">{{blocked.heading}}</h3>
+    {{#if blocked.text}}<p class="jn-muted jn-stage-text">{{blocked.text}}</p>{{/if}}
+    {{#if blocked.link}}<a class="jn-button-link" href="{{blocked.link.href}}" target="_blank" rel="noopener noreferrer" data-jdr-subscriptions="atlas">{{blocked.link.label}}</a>{{/if}}
+    {{#if blocked.retry}}<button type="button" class="bright" data-action="retryLoad"><i class="fa-solid fa-rotate" aria-hidden="true"></i> {{blocked.retry}}</button>{{/if}}
+  </div>
+{{/if}}
+
+{{#if is.import}}
+  <div class="jn-scroll jn-import" data-state="import">
+    {{#if import.options}}
+      <button type="button" class="jn-plain jn-back" data-action="importOptions"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> {{import.back}}</button>
+      {{> "modules/jdr-ninja/templates/atlas-sync/options.hbs" opt=import.opt preImport=true}}
+    {{else}}
+      <h3 class="jn-stage-title">{{import.heading}}</h3>
+      <ul class="jn-rows jn-facts">
+        {{#each import.facts}}
+          <li class="jn-row jn-kv"><span class="jn-muted">{{label}}</span>
+            <span>{{value}}{{#if secrets}} · <button type="button" class="jn-link" data-action="importOptions">{{optionsLabel}}</button>{{/if}}</span></li>
+        {{/each}}
+      </ul>
+      {{#if import.hasDuplicates}}
+        <h4 class="jn-sec">{{import.duplicatesHeading}}</h4>
+        <ul class="jn-rows jn-dups">
+          {{#each import.duplicates}}
+            <li class="jn-row jn-dup"><span class="jn-row-name" title="{{title}}">{{title}} <span class="jn-muted jn-small">· {{where}}</span></span>
+              <select data-control="duplicate" data-id="{{entryId}}" aria-label="{{title}}">
+                {{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+              </select></li>
+          {{/each}}
+        </ul>
+        <p class="jn-muted jn-small">{{import.duplicatesHint}}</p>
+      {{/if}}
+    {{/if}}
+  </div>
+{{/if}}
+
+{{#if is.job}}
+  <div class="jn-stage" data-state="job">
+    {{#if job.failed}}
+      <p class="notice notice-error" role="alert">{{job.sentence}}</p>
+      {{#if job.reason}}<p class="jn-muted">{{job.reason}}</p>{{/if}}
+    {{else}}
+      <p class="jn-stage-line"><strong>{{job.title}}</strong></p>
+      <div class="jn-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{job.percent}}"><i style="width: {{job.percent}}%"></i></div>
+      {{#if job.remaining}}<p class="jn-muted">{{job.remaining}}</p>{{/if}}
+      <p class="notice notice-info">{{job.canClose}}</p>
+    {{/if}}
+  </div>
+{{/if}}

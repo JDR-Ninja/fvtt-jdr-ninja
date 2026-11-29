@@ -1,0 +1,40 @@
+{{!-- S9: everything that was a separate setting, saved with the Foundry world as soon as it changes. --}}
+<div class="jn-scroll jn-options">
+  <h4 class="jn-sec">{{localize "JDRNINJA.sync.options.articles"}}</h4>
+  <ul class="jn-rows">
+    <li class="jn-row jn-kv"><span>{{localize "JDRNINJA.sync.options.excludedTypes"}}</span>
+      <span class="jn-checks">
+        {{#each opt.types}}<label class="jn-check"><input type="checkbox" data-control="excludeType" data-type="{{value}}" {{#if checked}}checked{{/if}}> {{label}}</label>{{/each}}
+        {{#if opt.hasMoreTypes}}
+          <details class="jn-more-types"><summary class="jn-muted jn-small">{{opt.moreLabel}}<i class="fa-solid fa-chevron-right jn-chevron" aria-hidden="true"></i></summary>
+            {{#each opt.moreTypes}}<label class="jn-check"><input type="checkbox" data-control="excludeType" data-type="{{value}}" {{#if checked}}checked{{/if}}> {{label}}</label>{{/each}}
+          </details>
+        {{/if}}
+        <span class="jn-muted jn-small jn-hint">{{localize "JDRNINJA.sync.options.keptHint"}}</span>
+      </span></li>
+    <li class="jn-row jn-kv"><label for="jdr-ninja-new-access">{{localize "JDRNINJA.sync.options.newArticles"}}</label>
+      <span><select id="jdr-ninja-new-access" data-control="newAccess">{{#each opt.newAccess}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        <span class="jn-muted jn-small">{{localize "JDRNINJA.sync.options.newArticlesHint"}}</span></span></li>
+    <li class="jn-row jn-kv"><span>{{localize "JDRNINJA.sync.options.secrets"}}</span>
+      <span class="jn-secrets">
+        <label class="jn-check"><input type="checkbox" role="switch" data-control="includeSecrets" {{#if opt.includeSecrets}}checked{{/if}}> {{localize "JDRNINJA.sync.options.includeSecrets"}}</label>
+        <span class="notice notice-warning jn-small">{{localize "JDRNINJA.sync.options.secretsWarning"}}</span>
+        <span class="jn-muted jn-small">{{localize "JDRNINJA.sync.options.keptHint"}}</span>
+      </span></li>
+    {{#unless preImport}}
+      <li class="jn-row jn-kv"><span>{{localize "JDRNINJA.sync.options.recheck"}}</span>
+        <span><button type="button" data-action="recheckAll" {{#if opt.recheckDisabled}}disabled{{/if}}>{{localize "JDRNINJA.sync.options.recheck"}}</button>
+          <span class="jn-muted jn-small">{{opt.recheckHint}}</span></span></li>
+    {{/unless}}
+  </ul>
+  <h4 class="jn-sec">{{localize "JDRNINJA.sync.options.characters"}}</h4>
+  <ul class="jn-rows">
+    <li class="jn-row jn-kv"><span>{{localize "JDRNINJA.sync.options.creation"}}</span>
+      <label class="jn-check"><input type="checkbox" data-control="claimable" {{#if opt.claimable}}checked{{/if}}> {{localize "JDRNINJA.sync.options.claimableDefault"}}</label></li>
+  </ul>
+  <h4 class="jn-sec">{{localize "JDRNINJA.sync.options.help"}}</h4>
+  <ul class="jn-rows">
+    <li class="jn-row jn-kv"><span>{{localize "JDRNINJA.sync.options.report"}}</span>
+      <span><button type="button" data-action="copyReport">{{opt.copyLabel}}</button> <span class="jn-muted jn-small">{{localize "JDRNINJA.sync.options.reportHint"}}</span></span></li>
+  </ul>
+</div>

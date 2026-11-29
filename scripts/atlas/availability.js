@@ -30,10 +30,10 @@ export function atlasAccess() {
   return { ok: true };
 }
 
-/** Capture the connection so switching worlds/credentials during conversion cannot redirect a write. */
+/** Capture the connection (the account's address and token, the Atlas world) so a switch during conversion cannot redirect a write. */
 export function connectionStamp() {
-  return JSON.stringify([game.settings.get(MODULE_ID, SETTINGS.atlasOrigin),
-    game.settings.get(MODULE_ID, SETTINGS.atlasToken), revision]);
+  return JSON.stringify([game.settings.get(MODULE_ID, SETTINGS.accountOrigin),
+    game.settings.get(MODULE_ID, SETTINGS.accountToken), game.settings.get(MODULE_ID, SETTINGS.atlasWorldId), revision]);
 }
 
 export function canContinue(stamp) {

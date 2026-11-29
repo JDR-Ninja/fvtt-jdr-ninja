@@ -3,11 +3,12 @@ import { creatureClient } from "./api.js";
 import { buildActor } from "./generated/dnd-foundry/export.mjs";
 import { MAPPER_VERSION } from "./generated/dnd-foundry/version.mjs";
 import { CreatureError, selectedSource } from "./contract.js";
+import { sha256Hex } from "../util/hash.js";
 
 const locks = new Set();
+/** The id of the imported actor: the first 16 hex digits of the result id's SHA-256, whatever the page's Web Crypto. */
 export async function actorId(resultId, crypto = globalThis.crypto) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(resultId));
-  return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("").slice(0, 16);
+  return (await sha256Hex(resultId, crypto)).slice(0, 16);
 }
 export function matchingImport(actor, result) {
   const flag = actor?.getFlag?.(MODULE_ID, "creatureImport") ?? actor?.flags?.[MODULE_ID]?.creatureImport;

@@ -1,0 +1,19 @@
+{{!-- S8: what the site is doing or has done for this world. --}}
+<div class="jn-scroll">
+  {{#if queue.empty}}<p class="jn-muted">{{queue.emptyText}}</p>{{/if}}
+  <ul class="jn-rows jn-queue">
+    <li class="jn-row jn-head" aria-hidden="true"><span>{{localize "JDRNINJA.sync.queue.colOperation"}}</span><span>{{localize "JDRNINJA.sync.list.colState"}}</span><span>{{localize "JDRNINJA.sync.queue.colDetail"}}</span><span></span></li>
+    {{#each queue.rows}}
+      <li class="jn-row jn-queue-row" data-queue-id="{{id}}">
+        <span class="jn-row-name">{{name}}{{#if when}} <span class="jn-muted jn-small">· {{when}}</span>{{/if}}</span>
+        <span class="jn-pill jn-pill--{{pill.level}}"><i class="fa-solid {{pill.icon}}" aria-hidden="true"></i> {{pill.label}}</span>
+        <span class="jn-muted jn-small">{{detail}}</span>
+        <span class="jn-row-actions">
+          {{#if cancellable}}<button type="button" data-action="cancelJob">{{localize "JDRNINJA.button.cancel"}}</button>{{/if}}
+          {{#if hasDetail}}<button type="button" data-action="queueDetail" data-id="{{id}}" aria-expanded="{{#if open}}true{{else}}false{{/if}}">{{../queue.detailLabel}}</button>{{/if}}
+        </span>
+        {{#if open}}{{#each reasons}}<p class="jn-row-reason notice notice-warning">{{#if id}}<span class="jn-muted">{{id}}</span> {{/if}}{{text}}</p>{{/each}}{{/if}}
+      </li>
+    {{/each}}
+  </ul>
+</div>

@@ -22,14 +22,14 @@ const english = JSON.parse(await readFile(new URL("../lang/en.json", import.meta
 
 /** Runs `run` with the English strings, the template compiled and a granted GM, then restores the shared client. */
 async function inEnglish(run) {
-  const savedGame = game, savedAccess = creatureClient.access, savedCooldown = creatureClient.cooldownUntil;
+  const savedGame = game, savedAccess = creatureClient.access, savedRange = creatureClient.siteRange, savedCooldown = creatureClient.cooldownUntil;
   const format = (key, values) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, value), english[key] ?? key);
   globalThis.game = { ...gameFixture(), folders: { contents: [] }, i18n: { localize: key => english[key] ?? key, format } };
   const renderer = Handlebars.create(); renderer.registerHelper("localize", key => english[key] ?? key);
   const compiled = renderer.compile(await readFile(new URL("../templates/creatures.hbs", import.meta.url), "utf8"));
   const render = context => compiled(context).replace(/>\s+</g, "><");
   creatureClient.access = { allowed: true, entitled: true }; creatureClient.cooldownUntil = 0;
-  try { await run(render); } finally { globalThis.game = savedGame; creatureClient.access = savedAccess; creatureClient.cooldownUntil = savedCooldown; }
+  try { await run(render); } finally { globalThis.game = savedGame; creatureClient.access = savedAccess; creatureClient.cooldownUntil = savedCooldown; creatureClient.siteRange = savedRange; }
 }
 /** A generator with its catalog loaded, and optionally a preview, the created actor or a running request. */
 function panelWith(Class, { preview = false, actor = false, busy = false } = {}) {
@@ -43,7 +43,7 @@ function panelWith(Class, { preview = false, actor = false, busy = false } = {})
 /** Every `button.bright` of a rendering: its action and whether it is disabled. */
 const bright = html => [...html.matchAll(/<button type="button" class="bright" data-action="(\w+)"([^>]*)>/g)]
   .map(match => ({ action: match[1], disabled: /\bdisabled\b/.test(match[2]) }));
-const actions = html => [...html.matchAll(/<button type="button"(?: class="bright")? data-action="(\w+)"/g)].map(match => match[1]).sort();
+const actions = html => [...html.matchAll(/<button type="button"(?: class="[\w-]+")? data-action="(\w+)"/g)].map(match => match[1]).sort();
 
 test("the two native panels cover all fields, NPC advanced options remain visible and no premium marker shows", async () => {
   const template = await readFile(new URL("../templates/creatures.hbs", import.meta.url), "utf8");
@@ -55,7 +55,7 @@ test("the two native panels cover all fields, NPC advanced options remain visibl
       const panel = new Class(); panel._initialized = true;
       panel._catalog = catalogFixture(panel.kind); panel._options = { ...panel._catalog.defaults };
       panel._preview = resultFixture({ requestId, catalogVersion: panel._catalog.catalogVersion, options: panel._options }, panel.kind);
-      panel._name = '<img src=x onerror="unsafe()">';
+      panel._name = '<img src=x onerror="unsafe()">'; panel._editing = true;
       creatureClient.access = { allowed: true, entitled: true }; creatureClient.cooldownUntil = 0;
       const context = await panel._prepareContext(), html = renderer.compile(template)(context);
       assert(!html.includes("JDRNINJA.")); assert(!html.includes("fa-gem"));
@@ -106,15 +106,15 @@ test("exactly one primary button follows the flow: generate, create, then open t
       // Before any preview the one button generates; secondary actions only exist once there is something to dismiss or redo.
       assert(!(await flow({}, "generate", [])).includes(done));
       // A preview: create is the main action, generating again and dismissing are secondary.
-      const preview = await flow({ preview: true }, "create", ["dismiss", "generate"]);
+      const preview = await flow({ preview: true }, "create", ["dismiss", "edit", "generate"]);
       assert(!bright(preview)[0].disabled); assert(!preview.includes(done));
       // Created: the sheet takes over and Create actor is no longer offered, not even disabled.
-      const created = await flow({ preview: true, actor: true }, "sheet", ["dismiss", "generate"]);
+      const created = await flow({ preview: true, actor: true }, "sheet", ["dismiss", "edit", "generate"]);
       assert(created.includes(done)); assert(!bright(created)[0].disabled);
       // A running request still has one primary button, disabled, and a way to cancel.
-      const busy = await flow({ preview: true, busy: true }, "create", ["cancel", "dismiss", "generate"]);
+      const busy = await flow({ preview: true, busy: true }, "create", ["cancel", "dismiss", "edit", "generate"]);
       assert(bright(busy)[0].disabled);
-      assert(busy.includes('data-action="dismiss" disabled'));
+      assert(busy.includes('class="jn-creature-quiet" data-action="dismiss" disabled'));
       assert(bright(render(await panelWith(Class, { busy: true })._prepareContext()))[0].disabled);
     }
     // Without a catalog (not connected, disabled, no access) the single primary button exists, disabled.
@@ -133,8 +133,9 @@ test("in the normal state nothing sits above the form: no pill, no system line, 
       for (const flags of [{}, { preview: true }, { preview: true, actor: true }, { preview: true, busy: true }]) {
         const context = await panelWith(Class, flags)._prepareContext(), html = render(context), label = JSON.stringify(flags);
         assert.equal(context.status, null, label);
-        assert(html.startsWith('<div class="standard-form jn-layout jn-creatures"><div class="jn-scroll"><div class="jn-section jn-creature-options"'), label);
-        assert(!html.slice(0, html.indexOf('class="jn-section jn-creature-options"')).includes("jn-pill"), label);
+        const first = flags.preview ? "jn-creature-recap" : "jn-section jn-creature-options";
+        assert(html.startsWith(`<div class="standard-form jn-layout jn-creatures"><div class="jn-scroll"><div class="${first}`), label);
+        assert(!html.slice(0, html.indexOf(`class="${first}`)).includes("jn-pill"), label);
         for (const gone of ["jn-status-line", "jn-creature-header", "jn-creature-system", "jn-info", "data-compatibility", 'data-action="check"', 'data-action="connections"']) {
           assert(!html.includes(gone), `${label} ${gone}`);
         }
@@ -164,7 +165,9 @@ test("an incompatible system or an untested version is the status line, with its
     const base = game;
     for (const [system, core, code, level] of [
       [{ id: "pf2e", title: "<img src=x>", version: "5.3.3" }, 14, "dndRequired", "error"],
-      [{ id: "dnd5e", version: "5.3.4" }, 14, "versionUnsupported", "warning"],
+      [{ id: "dnd5e", version: "7.0.0" }, 14, "versionUnsupported", "warning"],
+      [{ id: "dnd5e", version: "5.3.2" }, 14, "versionUnsupported", "warning"],
+      [{ id: "dnd5e", version: "" }, 14, "versionUnsupported", "warning"],
       [{ id: "dnd5e", version: "5.3.3" }, 15, "versionUnsupported", "warning"],
       [null, undefined, "dndRequired", "error"],
     ]) {
@@ -176,7 +179,9 @@ test("an incompatible system or an untested version is the status line, with its
         assert(html.includes(`<div class="jn-status-line" data-status="incompatible"><span class="jn-pill jn-pill--${level}" role="status"><i class="fa-solid ${PILL_ICONS[level]}" aria-hidden="true"></i> ${Handlebars.escapeExpression(text(`creatures.compatibility.${code}`))}</span>`), "the level also shows as an icon");
         assert(html.includes(`<div class="notice notice-${level}"><p role="${level === "error" ? "alert" : "status"}">${Handlebars.escapeExpression(status.step.text)}</p>`));
         assert(status.step.text.startsWith(text("creatures.compatibility.current").split("{")[0]));
-        assert(html.includes(`<p>${Handlebars.escapeExpression(text("creatures.error.incompatibleSystem"))}</p>`), "the reason follows as the detail");
+        const sentence = english["JDRNINJA.creatures.error.incompatibleSystem"].replace("{min}", "5.3.3").replace("{last}", "6.x");
+        assert(!sentence.includes("{") && sentence.includes("5.3.3") && sentence.includes("6.x"), "the sentence is filled from the range");
+        assert(html.includes(`<p>${Handlebars.escapeExpression(sentence)}</p>`), "the reason follows as the detail, with its versions");
         assert.equal(status.step.action, undefined); assert(!html.includes('data-action="check"') && !html.includes('data-action="connections"'));
         assert(!html.includes("<img")); assert(!context.canGenerate); assert(!context.canCreate);
         assert.equal(bright(html).length, 1);
@@ -205,8 +210,6 @@ test("each state of the status line gives its message and its action, and Config
       ["accountRequired", { values: { accountToken: "" } }, "notice.connectAccount", "panel.state.accountRequired", "status"],
       ["attention", { prepare: panel => { panel._loadError = "unauthorized"; } }, "notice.reconnectAccount", "panel.state.attention", "status"],
       ["attention", { prepare: panel => { panel._loadError = "wrongDeviceKind"; } }, "notice.reconnectAccount", "panel.state.attention", "status"],
-      ["devicePermissionRequired", { access: { allowed: false, entitled: true, reason: "devicePermissionRequired" } }, "panel.step.devicePermission", "panel.state.permissionRequired", "status"],
-      ["devicePermissionRequired", { prepare: panel => { panel._loadError = "devicePermissionRequired"; } }, "panel.step.devicePermission", "panel.state.permissionRequired", "status"],
     ]) {
       for (const Class of [MonsterGeneratorPanel, NpcGeneratorPanel]) {
         const { html, status } = await stage({ ...options, Class });
@@ -329,7 +332,6 @@ test("a generation refused for the subscription, the permission or the connectio
     try {
       for (const [code, state, sentence, pill, action] of [
         ["tierRequired", "tierRequired", "creatures.error.tierRequired", "panel.state.subscriptionRequired", null],
-        ["devicePermissionRequired", "devicePermissionRequired", "panel.step.devicePermission", "panel.state.permissionRequired", "connections"],
         ["unauthorized", "attention", "notice.reconnectAccount", "panel.state.attention", "connections"],
         ["wrongDeviceKind", "attention", "notice.reconnectAccount", "panel.state.attention", "connections"],
       ]) {
@@ -371,7 +373,6 @@ test("the subscriptions link shows at most once: in the status line, or under th
       ["generation denied", { prepare: panel => { panel._error = "tierRequired"; } }, 1, "alert"],
       ["denied on both: the line offers it, the alert does not", { prepare: panel => { panel._loadError = "tierRequired"; panel._error = "tierRequired"; } }, 1, "line"],
       ["another failure of a generation", { prepare: panel => { panel._error = "unauthorized"; } }, 0],
-      ["permission missing", { access: { allowed: false, entitled: true, reason: "devicePermissionRequired" } }, 0],
       ["access granted", {}, 0],
     ]) {
       for (const Class of [MonsterGeneratorPanel, NpcGeneratorPanel]) {
@@ -400,25 +401,90 @@ test("the NPC generator has the masks icon, the monster generator the dragon, an
 });
 
 
-test("a selected role, profile or recommended FP explains itself under its field, linked to it", async () => {
+test("the descriptions of the chosen values sit in one place under the grid, and no field has a hint of its own", async () => {
   await inEnglish(async render => {
     const monster = panelWith(MonsterGeneratorPanel);
     monster._catalog.choices.role[0].description = "Soaks up hits & hits hard.";
     monster._catalog.choices.combatProfile[0].description = "A single creature.";
     const context = await monster._prepareContext(), html = render(context);
-    const field = name => context.primaryFields.find(item => item.name === name);
-    assert.equal(field("role").hint, "Soaks up hits & hits hard."); assert.equal(field("challengeRating").hint, "");
-    assert(html.includes('<p class="hint" id="jn-monster-role-hint">Soaks up hits &amp; hits hard.</p>'));
-    assert(html.includes('aria-describedby="jn-monster-role-hint"')); assert(html.includes('aria-describedby="jn-monster-combatProfile-hint"'));
-    assert(!html.includes('aria-describedby="jn-monster-family-hint"')); assert.equal(html.match(/class="hint"/g).length, 2);
-    // The role hint sits in the same grid cell as its select, so it reads as that field's help.
-    const cell = html.slice(html.indexOf('<label for="jn-monster-role">'), html.indexOf('id="jn-monster-role-hint"'));
-    assert(!cell.includes('<label for="jn-monster-family">'));
+    const [role, profile] = [monster._catalog.choices.role[0].label, monster._catalog.choices.combatProfile[0].label];
+    assert.deepEqual(context.primaryDescriptions, [{ label: role, text: "Soaks up hits & hits hard." }, { label: profile, text: "A single creature." }]);
+    assert(html.includes(`<p class="jn-creature-descriptions jn-muted" id="jn-monster-descriptions"><strong>${role}.</strong> Soaks up hits &amp; hits hard. <strong>${profile}.</strong> A single creature.</p>`));
+    assert.equal(html.match(/jn-creature-descriptions/g).length, 1, "one place, not one per field");
+    assert(!html.includes('class="hint"'));
+    assert.equal(html.match(/aria-describedby="jn-monster-descriptions"/g).length, 2, "the two fields that have one point at it");
+    // The grid closes before the descriptions, so the cells stay even.
+    assert(html.indexOf('id="jn-monster-descriptions"') > html.lastIndexOf('<label for="jn-monster-language">'));
     const npc = panelWith(NpcGeneratorPanel); npc._options.presetId = "guard";
     const npcContext = await npc._prepareContext();
-    assert.equal(npcContext.primaryFields.find(item => item.name === "challengeRating").hint, `${english["JDRNINJA.creatures.recommendation"]} 1/4`);
-    assert(render(npcContext).includes(`id="jn-npc-challengeRating-hint">${english["JDRNINJA.creatures.recommendation"]} 1/4</p>`));
-    npc._options.presetId = "random"; assert.equal((await npc._prepareContext()).primaryFields.find(item => item.name === "challengeRating").hint, "");
+    assert.deepEqual(npcContext.primaryDescriptions.at(-1), { label: "", text: `${english["JDRNINJA.creatures.recommendation"]} 1/4` });
+    assert(render(npcContext).includes(`${english["JDRNINJA.creatures.recommendation"]} 1/4</p>`));
+    npc._options.presetId = "random"; assert(!(await npc._prepareContext()).primaryDescriptions.some(item => item.text.startsWith(english["JDRNINJA.creatures.recommendation"])));
+    // A description of an advanced field goes under the advanced grid, inside the fold.
+    npc._catalog.choices.role[0].description = "A role.";
+    const advanced = await npc._prepareContext(), advancedHtml = render(advanced);
+    assert.equal(advanced.advancedDescriptions.length, 1);
+    assert(advancedHtml.indexOf('id="jn-npc-advanced-descriptions"') > advancedHtml.indexOf("<details"));
+  });
+});
+
+test("once a result shows the form folds to one line that reads the choices back, and Modifier opens it again", async () => {
+  await inEnglish(async render => {
+    for (const Class of [MonsterGeneratorPanel, NpcGeneratorPanel]) {
+      const panel = panelWith(Class, { preview: true });
+      let context = await panel._prepareContext(), html = render(context);
+      const labelOf = (field, id) => panel._catalog.choices[field].find(choice => choice.id === id).label;
+      const fields = Class.KIND === "monster" ? ["challengeRating", "role", "family", "environment", "combatProfile"] : ["presetId", "speciesId", "challengeRating", "nameGeneratorId"];
+      const expected = fields.map(field => labelOf(field, panel._options[field])).join(" · ");
+      assert.equal(context.recap, expected); assert.equal(context.showForm, false); assert.equal(context.editing, false);
+      assert(html.includes(`<p class="jn-muted jn-creature-recap-text">${Handlebars.escapeExpression(expected)}</p>`));
+      assert(!html.includes("data-creature-option") && !html.includes('class="jn-grid-2"') && !html.includes("jn-creature-descriptions"), "no form while folded");
+      assert(html.includes(`class="jn-creature-quiet" data-action="edit" aria-expanded="false" aria-controls="jn-${Class.KIND}-form" >${english["JDRNINJA.creatures.edit"]} <i class="fa-solid fa-chevron-right"`));
+      // The button opens the form above the result, and folds it again.
+      panel._read = () => {}; panel.render = async () => {};
+      panel._edit(); context = await panel._prepareContext(); html = render(context);
+      assert.equal(context.showForm, true); assert(html.includes('aria-expanded="true"')); assert(html.includes('name="challengeRating"'));
+      assert(html.indexOf("jn-creature-recap") < html.indexOf("data-creature-option") && html.indexOf("data-creature-option") < html.indexOf("<article"));
+      assert(html.includes(`id="jn-${Class.KIND}-form"`));
+      panel._edit(); assert.equal(panel._editing, false);
+      // A new generation folds it too, and a request in progress leaves the button off.
+      panel._editing = true; panel._accept(panel._preview, panel._previewState); assert.equal(panel._editing, false);
+      panel._controller = new AbortController(); assert(render(await panel._prepareContext()).includes('data-action="edit" aria-expanded="false" aria-controls="jn-' + Class.KIND + '-form" disabled'));
+      panel._edit(); assert.equal(panel._editing, false, "no change while a request runs");
+      // Without a result the form is the window, and there is no recap line.
+      const bare = panelWith(Class), bareHtml = render(await bare._prepareContext());
+      assert(bareHtml.includes("data-creature-option")); assert(!bareHtml.includes("jn-creature-recap")); assert(!bareHtml.includes('data-action="edit"'));
+      // Closing the preview brings the form back.
+      const dismissed = panelWith(Class, { preview: true }); dismissed.render = async () => {}; dismissed._editing = true; dismissed._dismiss();
+      assert.equal(dismissed._editing, false); assert.equal((await dismissed._prepareContext()).showForm, true);
+    }
+  });
+});
+
+test("the catalog is asked in the interface language, and one read in another language is never shown", async () => {
+  await inEnglish(async render => {
+    const saved = creatureClient.request, savedLang = game.i18n.lang;
+    const asked = [];
+    creatureClient.request = async options => {
+      if (options.path.endsWith("options")) asked.push(options.language);
+      return { ok: true, data: options.path.endsWith("capabilities") ? capabilityFixture() : { ...catalogFixture("monster"), labelLanguage: asked.at(-1) === "fr" ? "fr" : "en" } };
+    };
+    try {
+      game.i18n.lang = "en";
+      const panel = new MonsterGeneratorPanel(); panel._initialized = true;
+      await panel._load();
+      assert.deepEqual(asked, ["en"]); assert.equal(panel._catalogLanguage, "en"); assert.equal(panel._catalog.labelLanguage, "en");
+      assert((await panel._prepareContext()).hasCatalog);
+      // The interface language changes (Foundry reloads, but nothing here relies on it): the catalog is dropped, not shown, and the window loads again.
+      game.i18n.lang = "fr";
+      const context = await panel._prepareContext();
+      assert.equal(context.hasCatalog, false); assert.equal(panel._initialized, false); assert.equal(context.status.state, "checking");
+      await panel._load();
+      assert.deepEqual(asked, ["en", "fr"]); assert.equal(panel._catalogLanguage, "fr"); assert((await panel._prepareContext()).hasCatalog);
+      // A selection made before survives the reload: the codes are the same in every language.
+      panel._options.challengeRating = "15"; game.i18n.lang = "en"; await panel._prepareContext(); await panel._load();
+      assert.equal(panel._options.challengeRating, "15");
+    } finally { creatureClient.request = saved; game.i18n.lang = savedLang; }
   });
 });
 
@@ -449,25 +515,27 @@ test("options sit in a two-column grid, advanced ones fold away with the checkbo
   });
 });
 
-test("the preview is a stat block card, the creation fields a section, and imported HTML is rendered without styles of ours", async () => {
+test("the preview is a stat block between two rules, the creation fields a section, and imported HTML is rendered without styles of ours", async () => {
   await inEnglish(async render => {
     const panel = panelWith(MonsterGeneratorPanel, { preview: true }); panel._preview.source.biography = '<h2>Lair</h2><p>A <b>moss</b> beast.</p>';
     const html = render(await panel._prepareContext());
-    assert(html.includes('<article class="jn-card jn-creature-preview" aria-labelledby="jn-monster-preview-name">'));
+    assert(html.includes('<article class="jn-creature-preview" aria-labelledby="jn-monster-preview-name">'));
+    assert(!html.includes("jn-card"), "the result is not a card: a rule above and below");
     assert(html.includes('<h3 id="jn-monster-preview-name">Fixture monster</h3>'));
     const meta = html.slice(html.indexOf('class="jn-creature-meta"'), html.indexOf("</p>", html.indexOf('class="jn-creature-meta"')));
     assert.deepEqual([...meta.matchAll(/<strong>([^<]*)<\/strong>/g)].map(match => match[1]), ["1/4", "14", "27"], "FP, AC then HP");
     assert.deepEqual([...meta.matchAll(/class="jn-muted">([^<]*)</g)].map(match => match[1]), ["Challenge rating", "AC", "HP"]);
     assert(html.includes('<div class="jn-creature-biography"><h2>Lair</h2><p>A <b>moss</b> beast.</p></div>'));
     assert(!/<[^>]*\bstyle=/.test(html), "no inline style");
-    assert(html.includes('<details class="jn-creature-rules">') && html.includes(`<summary>${english["JDRNINJA.creatures.rules"]}</summary>`));
+    assert(html.includes('<details class="jn-creature-rules">') && html.includes(`<summary>${english["JDRNINJA.creatures.rules"]}<i class="fa-solid fa-chevron-right jn-chevron" aria-hidden="true"></i></summary>`));
     assert.equal(html.match(/class="jn-creature-entry"/g).length, 3);
     assert(html.includes(english["JDRNINJA.creatures.manualLimit"]));
     assert(!html.includes(english["JDRNINJA.creatures.changed"]), "the retained-options note shows only after a change");
     panel._options.challengeRating = "15"; assert(render(await panel._prepareContext()).includes(english["JDRNINJA.creatures.changed"]));
     // Create in this world: a titled section with the name and folder, in the same two columns.
     assert(html.includes('<section class="jn-section jn-creature-destination" aria-labelledby="jn-monster-destination">'));
-    assert(html.includes(`<h3 class="jn-section__title" id="jn-monster-destination"><i class="fa-solid fa-earth-europe" aria-hidden="true"></i> ${english["JDRNINJA.creatures.destination"]}`));
+    assert(html.includes(`<h3 class="jn-section__title" id="jn-monster-destination">${english["JDRNINJA.creatures.destination"]}`));
+    assert.equal(html.match(/class="jn-row jn-creature-kv"/g).length, 2, "name and folder are two rows, not a card");
     assert(html.includes("· Test</span>"), "the world name sits in the title row");
     assert(html.includes('<input id="jn-monster-name" name="importName" value="Fixture monster" maxlength="256" >'));
     assert(html.includes('<select id="jn-monster-folder" name="importFolder" >'));

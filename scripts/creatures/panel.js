@@ -1,21 +1,24 @@
 import { MODULE_ID, I18N } from "../constants.js";
+import { interfaceLanguage } from "../auth/http.js";
 import { creatureClient } from "./api.js";
 import { OPTION_FIELDS, optionErrors, CreatureError } from "./contract.js";
 import { importCreature } from "./import.js";
 import { compatibilityContext } from "./compatibility.js";
-import { creatureState, windowState, control, subscriptionsUrl } from "../ui/states.js";
+import { creatureState, windowState, control, subscriptionsUrl, creatureMessage as stateMessage } from "../ui/states.js";
 import { openSingleton, releaseSingleton } from "../ui/window.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const CT = key => game.i18n.localize(`${I18N}.creatures.${key}`);
-const creatureMessage = code => CT(`error.${code}`);
+const creatureMessage = code => stateMessage(code, creatureClient.siteRange);
 const primaryNpc = new Set(["presetId", "speciesId", "challengeRating", "nameGeneratorId"]);
+/** The choices the folded form reads back on its one line, in this order: the ones every generation turns on. */
+const RECAP_FIELDS = Object.freeze({ monster: ["challengeRating", "role", "family", "environment", "combatProfile"],
+  npc: ["presetId", "speciesId", "challengeRating", "nameGeneratorId"] });
 /**
  * Refusals of a generation that also withdraw the access (`CreatureClient.call`): the status line reports them like those
  * of the access check, with the state it gives each.
  */
-const ACCESS_REFUSALS = Object.freeze({ tierRequired: "tierRequired", devicePermissionRequired: "devicePermissionRequired",
-  unauthorized: "attention", wrongDeviceKind: "attention" });
+const ACCESS_REFUSALS = Object.freeze({ tierRequired: "tierRequired", unauthorized: "attention", wrongDeviceKind: "attention" });
 
 export class CreaturePanel extends HandlebarsApplicationMixin(ApplicationV2) {
   static instances = new Set();
@@ -37,12 +40,17 @@ export class CreaturePanel extends HandlebarsApplicationMixin(ApplicationV2) {
       dismiss: CreaturePanel.prototype._dismiss,
       create: CreaturePanel.prototype._create,
       sheet: CreaturePanel.prototype._sheet,
+      edit: CreaturePanel.prototype._edit,
       connections: CreaturePanel.prototype._connections,
     },
   };
   /** The content scrolls inside the window while the footer stays: its scroll position survives each render. */
   static PARTS = { body: { template: `modules/${MODULE_ID}/templates/creatures.hbs`, scrollable: [".jn-scroll"] } };
   _catalog = null;
+  /** The interface language the catalog was asked in: labels, values and descriptions are in it, and a catalog of another language is never shown. */
+  _catalogLanguage = "";
+  /** The form is folded to one line while a result shows; « Modifier » opens it again, and the next generation folds it. */
+  _editing = false;
   _options = {};
   _controller = null;
   /** The failure of a generation or a creation, shown as an alert; the access and options failure of `_load` is `_loadError`. */
@@ -82,24 +90,35 @@ export class CreaturePanel extends HandlebarsApplicationMixin(ApplicationV2) {
   /** The refusal of the access that ended the last generation or creation, unless the failure of the load already speaks. */
   _refusal() { return !this._loadError && Object.hasOwn(ACCESS_REFUSALS, this._error) ? this._error : ""; }
 
+  /** A catalog read in another interface language than the current one is dropped: the window loads it again. */
+  _dropStaleCatalog() {
+    if (!this._catalog || this._catalogLanguage === interfaceLanguage()) return;
+    this._catalog = null; this._initialized = false;
+  }
+
   async _prepareContext() {
+    this._dropStaleCatalog();
     const restriction = creatureClient.local();
     const validation = this._catalog ? optionErrors(this._catalog, this._options, this.kind) : [];
     const preset = this._catalog?.constraints.presets?.find(p => p.id === this._options.presetId);
-    // The selected role or profile explains itself under its field, and the recommended FP sits under the FP.
-    const hint = (field, description) => [description, field === "challengeRating" && preset?.recommendedChallengeRating
-      ? `${CT("recommendation")} ${preset.recommendedChallengeRating}` : ""].filter(Boolean).join(" ");
+    const choiceOf = (field, id) => this._catalog?.choices[field]?.find(choice => choice.id === id);
     const fields = this._catalog ? OPTION_FIELDS[this.kind].map(field => {
-      const description = this._catalog.choices[field]?.find(choice => choice.id === this._options[field])?.description ?? "";
+      const description = choiceOf(field, this._options[field])?.description ?? "";
       return {
         name: field, id: `jn-${this.kind}-${field}`, label: CT(`field.${field}`), value: this._options[field],
         advanced: this.kind === "npc" && !primaryNpc.has(field), boolean: field === "includeSecret",
         error: validation.includes(field) || this._fieldErrors.includes(field),
         choices: (this._catalog.choices[field] ?? []).map(choice => ({ ...choice, selected: choice.id === this._options[field] })),
-        description, hint: hint(field, description),
+        description, selectedLabel: choiceOf(field, this._options[field])?.label ?? "",
         unavailableSelection: field !== "includeSecret" && !this._catalog.choices[field]?.some(c => c.id === this._options[field]),
       };
     }) : [];
+    // The descriptions of the chosen values sit in one place under their grid, so the grid stays even: « Brute. Encaisse… ».
+    // The recommended FP, when the preset has one, is the last of them and carries no name.
+    const describe = list => list.filter(field => field.description).map(field => ({ label: field.selectedLabel, text: field.description }));
+    const recommended = preset?.recommendedChallengeRating ? [{ label: "", text: `${CT("recommendation")} ${preset.recommendedChallengeRating}` }] : [];
+    const primaryDescriptions = [...describe(fields.filter(field => !field.advanced)), ...recommended];
+    const advancedDescriptions = describe(fields.filter(field => field.advanced));
     const delay = Math.ceil(creatureClient.remainingDelay() / 1000);
     const status = this._status(restriction);
     // The status line reports a refusal of the access once: the alert does not repeat it.
@@ -111,13 +130,20 @@ export class CreaturePanel extends HandlebarsApplicationMixin(ApplicationV2) {
       summary: this._preview.source.records.find(row => row.type === "actor"),
       changed: Object.keys(this._options).some(key => this._preview.requestedOptions[key] !== this._options[key]),
     } : null;
+    // The folded form: the choices the result was made from, read back on one line.
+    const recap = this._preview && this._catalog ? RECAP_FIELDS[this.kind].map(field => {
+      const id = this._preview.requestedOptions?.[field] ?? this._options[field];
+      return choiceOf(field, id)?.label ?? String(id ?? "");
+    }).filter(Boolean).join(" · ") : "";
     // A denied generation offers the subscriptions link below its alert, unless the status line already offers it.
     return { kind: this.kind, title: CT(this.kind), enabled: creatureClient.enabled(), busy: Boolean(this._controller),
       status, showSubscriptionLink: this._error === "tierRequired" && !status?.step?.link, subscriptionsUrl: subscriptionsUrl("creatures"),
       error: this._error && !reported ? creatureMessage(this._error) : "", delay, cooldown: delay > 0,
       cooldownText: game.i18n.format(`${I18N}.creatures.cooldown`, { seconds: delay }),
       primaryFields: fields.filter(field => !field.advanced), advancedFields: fields.filter(field => field.advanced),
+      primaryDescriptions, advancedDescriptions,
       hasAdvanced: fields.some(field => field.advanced), advanced: this._advanced, hasCatalog: Boolean(this._catalog),
+      editing: this._editing, showForm: !preview || this._editing, recap,
       invalidOptions: validation.length > 0, canGenerate: !restriction && !this._controller && this._catalog && !validation.length && !delay && creatureClient.access?.allowed === true,
       canCreate: Boolean(preview && !restriction && !this._controller && !this._actor), preview,
       imported: Boolean(this._actor), name: this._name, folder: this._folder, worldName: game.world?.title ?? game.world?.id ?? "",
@@ -172,9 +198,10 @@ export class CreaturePanel extends HandlebarsApplicationMixin(ApplicationV2) {
   _load() {
     return this._run(async (signal, state) => {
       await creatureClient.check(signal, state);
+      const language = interfaceLanguage();
       const data = await creatureClient.options(this.kind, signal, state);
       return () => {
-        this._catalog = data;
+        this._catalog = data; this._catalogLanguage = language;
         // Catalog refresh never rewrites an explicit FP or another existing selection.
         this._options = { ...data.defaults, ...this._options };
       };
@@ -189,7 +216,7 @@ export class CreaturePanel extends HandlebarsApplicationMixin(ApplicationV2) {
       return () => this._accept(result, state);
     });
   }
-  _accept(result, state) { this._preview = result; this._previewState = state; this._name = result.source.name; this._actor = null; }
+  _accept(result, state) { this._preview = result; this._previewState = state; this._name = result.source.name; this._actor = null; this._editing = false; }
   _create() {
     if (!this._preview || this._actor) return;
     return this._run(async signal => {
@@ -199,12 +226,14 @@ export class CreaturePanel extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   _sheet() { if (game.user?.isGM === true && this._actor) return this._actor.sheet?.render({ force: true }); }
   _cancel() { this._controller?.abort(); this._error = "cancelled"; }
-  _dismiss() { if (this._controller) return; this._preview = null; this._previewState = null; this._actor = null; this.render(); }
+  /** « Modifier »: opens the folded form, or folds it again. The choices made meanwhile are kept either way. */
+  _edit() { if (this._controller) return; this._read(); this._editing = !this._editing; this.render(); }
+  _dismiss() { if (this._controller) return; this._preview = null; this._previewState = null; this._actor = null; this._editing = false; this.render(); }
   /** The module API opens the `ConnectionPanel.open()` singleton (an import would be circular). */
   _connections() { return game.modules.get(MODULE_ID)?.api?.openConnections(); }
   invalidate() {
     this._epoch++; this._controller?.abort(); this._controller = null; this._loading = false;
-    this._catalog = null; this._preview = null; this._previewState = null; this._actor = null;
+    this._catalog = null; this._preview = null; this._previewState = null; this._actor = null; this._editing = false;
     this._error = ""; this._loadError = ""; this._initialized = false;
     if (this.rendered) this.render();
   }

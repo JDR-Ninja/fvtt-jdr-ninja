@@ -1,63 +1,49 @@
-/* Atlas Sync and VTT Overlay windows. Shared components (layout, sections, cards, pills, buttons) live in module.css. */
+/* VTT Overlay window. Shared components (layout, sections, cards, pills, buttons) live in module.css; the Atlas sync window has its own
+   stylesheet (atlas-sync.css). */
 
 /* The information icon keeps its size wherever Foundry's form rows would stretch it. */
-.jdr-ninja-atlas .jn-info,
 .jdr-ninja-overlay .jn-info { flex: none; }
 
 /* A checkbox row reads "[x] label (i)": the box first, the label beside it, left-aligned, never split across columns. */
-.jdr-ninja-atlas .form-group.jn-check,
 .jdr-ninja-overlay .form-group.jn-check { display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 0.5rem; }
-.jdr-ninja-atlas .jn-check > .form-fields,
 .jdr-ninja-overlay .jn-check > .form-fields { flex: none; width: auto; }
-.jdr-ninja-atlas .jn-check > label,
 .jdr-ninja-overlay .jn-check > label { flex: 0 1 auto; }
 
-/* Atlas Sync: connection, world and system in the header, then the campaign controls, the characters and the footer. */
-.jdr-ninja-atlas .jn-atlas-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; }
-.jdr-ninja-atlas .jn-atlas-world { font-weight: 600; overflow-wrap: anywhere; }
-.jdr-ninja-atlas .jn-atlas-system { overflow-wrap: anywhere; }
-.jdr-ninja-atlas .jn-atlas-refresh { margin-inline-start: auto; }
-/* The shared toolbar rule resets every button's width; an icon button keeps its square. */
-.jdr-ninja-atlas .jn-toolbar > button.jn-icon-button { width: var(--input-height, 2rem); }
+/* VTT Overlay: the status line is the pill and the one sentence beside it; a notice with an action takes its own line. */
+.jdr-ninja-overlay .jn-status-line { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; }
+.jdr-ninja-overlay .jn-status-line > .notice { flex: 1 1 100%; }
+.jdr-ninja-overlay .jn-status-sentence { margin: 0; overflow-wrap: anywhere; }
 
-.jdr-ninja-atlas .jn-atlas-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.jdr-ninja-atlas .jn-atlas-row.jn-card { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
-.jdr-ninja-atlas .jn-atlas-avatar { flex: none; width: 40px; height: 40px; object-fit: cover; border: none; border-radius: var(--jn-radius); }
-.jdr-ninja-atlas .jn-atlas-row-main { flex: 1 1 11rem; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; overflow-wrap: anywhere; }
-.jdr-ninja-atlas .jn-atlas-row-name { font-weight: 600; color: var(--color-text-emphatic, var(--color-text-primary)); }
-.jdr-ninja-atlas .jn-atlas-row-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; font-size: var(--font-size-12, 0.8rem); }
-.jdr-ninja-atlas .jn-atlas-row .notice { margin: 0; font-size: var(--font-size-12, 0.8rem); }
-.jdr-ninja-atlas .jn-atlas-row-actions { margin-inline-start: auto; }
+/* A setting is a label and its control, a rule between two rows; the narrow column holds the information icon. */
+.jdr-ninja-overlay .form-group.jn-row { display: grid; grid-template-columns: var(--jn-label-col) minmax(0, 1fr) 1.25rem; align-items: center; gap: 0.25rem 0.75rem; padding-inline: 0; }
+.jdr-ninja-overlay .form-group.jn-row > .jn-info { margin: 0; justify-self: center; }
+.jdr-ninja-overlay .form-group.jn-row > .form-fields:last-child { grid-column: 2 / 4; }
+.jdr-ninja-overlay .jn-section > .hint { margin: 0; }
 
-/* View filters: the search takes the free width, the two selects keep their content's width. A filtered-out row,
-   the empty-list message and the footer label that does not apply are hidden by attribute, above the card's flex. */
-.jdr-ninja-atlas [hidden] { display: none !important; }
-.jdr-ninja-atlas .jn-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden;
-  clip-path: inset(50%); white-space: nowrap; }
-.jdr-ninja-atlas .jn-atlas-filters > label.search { flex: 1 1 10rem; min-width: 0; display: flex; }
-.jdr-ninja-atlas .jn-atlas-filters > label.search > input { flex: 1; min-width: 0; }
-.jdr-ninja-atlas .jn-atlas-filters > select { flex: 0 1 auto; width: auto; max-width: 15rem; }
+/* The Twitch switch and the link to the commands share one line: the setting on the left, the link (and its own hint) at the end. */
+.jdr-ninja-overlay .jn-tables-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.25rem; }
+.jdr-ninja-overlay .jn-tables-row > .form-group.jn-check { margin: 0; }
+.jdr-ninja-overlay .jn-tables-row > button.jn-link { margin-inline-start: auto; }
 
-/* The Atlas character a row is linked to: its name, its campaign and two small links (public page, workshop). */
-.jdr-ninja-atlas .jn-atlas-row-target { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.4rem; font-size: var(--font-size-12, 0.8rem); }
-.jdr-ninja-atlas .jn-atlas-target-name { font-weight: 600; }
-.jdr-ninja-atlas .jn-icon-link { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--jn-radius); }
-.jdr-ninja-atlas .jn-icon-link:is(:hover, :focus-visible) { text-shadow: none; background: color-mix(in srgb, var(--color-text-primary) 12%, transparent); }
-
-/* VTT Overlay: a row is a label, its control and a narrow column for the information icon, so every control lines up. */
-.jdr-ninja-overlay .form-group { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr) 1.25rem; align-items: center; gap: 0.25rem 0.5rem; }
-.jdr-ninja-overlay .form-group > .hint { grid-column: 1 / -1; }
-.jdr-ninja-overlay .form-group > .jn-info { margin: 0; justify-self: center; }
-
-/* The diagnostics table keeps its rows; each state is a pill, and a plain value stays text. */
+/* The diagnostics: plain lines, the label muted; the pill is for the one line that needs attention. */
 .jdr-ninja-overlay .jn-diagnostics { margin: 0; display: flex; flex-direction: column; gap: 0.3rem; }
-.jdr-ninja-overlay .jn-diagnostic { display: grid; grid-template-columns: minmax(6rem, 11rem) minmax(0, 1fr); align-items: center; column-gap: 1rem; }
-.jdr-ninja-overlay .jn-diagnostic dt { display: block; margin: 0; text-shadow: none; font-weight: 600; color: var(--color-text-secondary); }
+.jdr-ninja-overlay .jn-diagnostic { display: grid; grid-template-columns: var(--jn-label-col) minmax(0, 1fr); align-items: baseline; column-gap: 0.75rem; }
+.jdr-ninja-overlay .jn-diagnostic dt { display: block; margin: 0; text-shadow: none; font-weight: 400; color: var(--color-text-secondary); }
 .jdr-ninja-overlay .jn-diagnostic dd { margin: 0; overflow-wrap: anywhere; }
-.jdr-ninja-overlay .jn-diagnostic .jn-pill { border-radius: 0.9rem; }
+.jdr-ninja-overlay .jn-diagnostic .jn-pill { border-radius: 0.9rem; margin-inline-end: 0.35rem; vertical-align: baseline; }
 @container (max-width: 400px) {
   .jdr-ninja-overlay .jn-diagnostic { grid-template-columns: minmax(0, 1fr); row-gap: 0.15rem; }
+  .jdr-ninja-overlay .form-group.jn-row { grid-template-columns: minmax(0, 1fr) 1.25rem; }
+  .jdr-ninja-overlay .form-group.jn-row > label { grid-column: 1 / -1; }
 }
+
+/* « Tout fonctionne »: one line (the pill, the last accepted send, « Détails ») with the lines behind it. */
+.jdr-ninja-overlay .jn-details > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; cursor: pointer; list-style: none; }
+.jdr-ninja-overlay .jn-details > summary::-webkit-details-marker { display: none; }
+.jdr-ninja-overlay .jn-details > summary:focus-visible { outline: 2px solid var(--color-level-info); outline-offset: 2px; border-radius: 2px; }
+.jdr-ninja-overlay .jn-details-toggle { margin-inline-start: auto; color: var(--color-text-secondary); }
+.jdr-ninja-overlay .jn-details-toggle > .jn-chevron { margin-inline-start: 0.25rem; }
+.jdr-ninja-overlay .jn-details[open] > summary { margin-block-end: 0.5rem; }
 
 /* Independent of DSN's hide class: reveal at the later deadline, without adding the delays. */
 .jdr-ninja-overlay-hold { display: none !important; }

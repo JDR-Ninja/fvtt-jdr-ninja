@@ -1,0 +1,13 @@
+{{!-- One row of « À traiter »: tick, name, pill, action (or the reason), « ⋮ ». A reason sits under the row. --}}
+<li class="jn-row jn-todo-row{{#if selected}} is-selected{{/if}}" data-row-id="{{id}}" data-search="{{search}}" data-state="{{state}}" tabindex="-1" {{#if selected}}aria-selected="true"{{/if}} {{#if hidden}}hidden{{/if}}>
+  <input type="checkbox" class="jn-tick" data-control="tick" data-id="{{id}}" aria-label="{{title}}" {{#if ticked}}checked{{/if}} {{#unless canTick}}disabled{{/unless}}>
+  <span class="jn-row-name" title="{{title}}">{{#if typeLabel}}<span class="jn-muted jn-small">{{typeLabel}}</span> {{/if}}{{title}}</span>
+  <span class="jn-pill jn-pill--{{pill.level}}"><i class="fa-solid {{pill.icon}}" aria-hidden="true"></i> {{pill.label}}</span>
+  {{#if actions.length}}
+    <select class="jn-row-action" data-control="rowAction" data-id="{{id}}" aria-label="{{localize "JDRNINJA.sync.list.colAction"}}">
+      {{#each actions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+    </select>
+  {{else}}<span class="jn-muted jn-small jn-row-action">{{actionText}}</span>{{/if}}
+  {{> "modules/jdr-ninja/templates/menu.hbs" menu=menu}}
+  {{#each notices}}<p class="jn-row-reason notice notice-{{level}}">{{text}}</p>{{/each}}
+</li>

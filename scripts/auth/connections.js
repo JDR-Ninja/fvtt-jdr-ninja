@@ -3,7 +3,10 @@ import { normalizeOrigin, normalizeToken } from "./origin.js";
 import { requestJson } from "./http.js";
 import { pairDevice } from "./device-flow.js";
 
-/** Keep browser credentials separate from the Atlas world's credential and permissions. */
+/**
+ * The one credential of the module: the account's device token, saved with the site address in this browser. Atlas has
+ * no credential of its own any more; its connection is this one, plus the Atlas world chosen in the Atlas window.
+ */
 export class Connections {
   constructor({ settings = game.settings, isGM = () => game.user?.isGM === true,
     request = requestJson, pair = pairDevice } = {}) {
@@ -13,19 +16,25 @@ export class Connections {
     this.pair = pair;
   }
 
-  configuration(kind) {
+  /** The saved site address and whether a credential is saved. Atlas is a GM's: a player has no Atlas connection. */
+  configuration(kind = "account") {
     if (kind === "atlas" && !this.isGM()) return { origin: DEFAULT_ORIGIN, configured: false };
-    return { origin: this.settings.get(MODULE_ID, SETTINGS[`${kind}Origin`]) || DEFAULT_ORIGIN,
-      configured: Boolean(this.settings.get(MODULE_ID, SETTINGS[`${kind}Token`])) };
+    return { origin: this.settings.get(MODULE_ID, SETTINGS.accountOrigin) || DEFAULT_ORIGIN,
+      configured: Boolean(this.settings.get(MODULE_ID, SETTINGS.accountToken)) };
   }
 
-  async check(kind, { origin, token, signal } = {}) {
+  /**
+   * Asks the site about the saved credential. `account` reads the overlay diagnostics (who the token belongs to, and
+   * whether its plan allows the overlay); `atlas` reads the worlds the account owns (`worlds`, each with its own
+   * `canSync`), which is also how the account is told apart from one that may not sync.
+   */
+  async check(kind = "account", { origin, token, signal } = {}) {
     if (kind === "atlas" && !this.isGM()) return { ok: false, reason: "notGM" };
     const config = this.configuration(kind);
     origin ??= config.origin;
-    token ??= this.settings.get(MODULE_ID, SETTINGS[`${kind}Token`]);
+    token ??= this.settings.get(MODULE_ID, SETTINGS.accountToken);
     if (!token) return { ok: false, reason: "unconfigured" };
-    const result = await this.request({ origin, path: ENDPOINTS[kind], token, signal });
+    const result = await this.request({ origin, path: kind === "atlas" ? ENDPOINTS.worlds : ENDPOINTS.account, token, signal });
     if (!result.ok) return result;
     const data = result.data;
     if (kind === "account") {
@@ -33,46 +42,43 @@ export class Connections {
         || typeof data.entitled !== "boolean") return { ok: false, reason: "invalidResponse" };
       return { ok: true, label: data.account, allowed: data.entitled };
     }
-    if (data.contractVersion !== 1 || data.status !== "OK" || typeof data.world?.id !== "string"
-      || typeof data.world?.name !== "string" || typeof data.tier?.allowed !== "boolean") {
-      return { ok: false, reason: "invalidResponse" };
-    }
-    return { ok: true, label: data.world.name, allowed: data.tier.allowed };
+    if (data.contractVersion !== 2) return { ok: false, reason: "moduleOutdated" };
+    if (data.status !== "OK" || !Array.isArray(data.items)) return { ok: false, reason: "invalidResponse" };
+    return { ok: true, worlds: data.items.filter(world => typeof world?.id === "string" && typeof world.title === "string") };
   }
 
-  async connect(kind, { origin, token, signal } = {}) {
-    if (kind === "atlas" && !this.isGM()) return { ok: false, reason: "notGM" };
+  /** Checks a token and, only when the site accepts it, saves it with its address. */
+  async connect({ origin, token, signal } = {}) {
     try { origin = normalizeOrigin(origin); }
     catch { return { ok: false, reason: "invalidOrigin" }; }
     // An edited origin must never receive the old credential without an explicit new paste.
     if (!String(token ?? "").trim()) {
-      if (origin !== this.configuration(kind).origin) return { ok: false, reason: "originChanged" };
-      token = this.settings.get(MODULE_ID, SETTINGS[`${kind}Token`]);
+      if (origin !== this.configuration().origin) return { ok: false, reason: "originChanged" };
+      token = this.settings.get(MODULE_ID, SETTINGS.accountToken);
     }
     try { token = normalizeToken(token); }
     catch { return { ok: false, reason: "invalidToken" }; }
-    const result = await this.check(kind, { origin, token, signal });
+    const result = await this.check("account", { origin, token, signal });
     if (!result.ok || signal?.aborted) return signal?.aborted ? { ok: false, reason: "cancelled" } : result;
-    await this.save(kind, origin, token);
+    await this.save(origin, token);
     return result;
   }
 
-  async pairAccount({ origin, deviceName, signal, onChallenge, requestedCapabilities = [] } = {}) {
-    const result = await this.pair({ origin, deviceName, signal, onChallenge, requestedCapabilities, request: this.request });
+  async pairAccount({ origin, deviceName, signal, onChallenge } = {}) {
+    const result = await this.pair({ origin, deviceName, signal, onChallenge, request: this.request });
     if (!result.ok || signal?.aborted) return signal?.aborted ? { ok: false, reason: "cancelled" } : result;
-    return this.connect("account", { origin, token: result.token, signal });
+    return this.connect({ origin, token: result.token, signal });
   }
 
-  async save(kind, origin, token) {
+  async save(origin, token) {
     // Clear first so a settings update cannot briefly send the old token to a new origin.
-    await this.settings.set(MODULE_ID, SETTINGS[`${kind}Token`], "");
-    await this.settings.set(MODULE_ID, SETTINGS[`${kind}Origin`], origin);
-    await this.settings.set(MODULE_ID, SETTINGS[`${kind}Token`], token);
+    await this.settings.set(MODULE_ID, SETTINGS.accountToken, "");
+    await this.settings.set(MODULE_ID, SETTINGS.accountOrigin, origin);
+    await this.settings.set(MODULE_ID, SETTINGS.accountToken, token);
   }
 
-  async disconnect(kind) {
-    if (kind === "atlas" && !this.isGM()) return { ok: false, reason: "notGM" };
-    await this.settings.set(MODULE_ID, SETTINGS[`${kind}Token`], "");
+  async disconnect() {
+    await this.settings.set(MODULE_ID, SETTINGS.accountToken, "");
     return { ok: false, reason: "unconfigured" };
   }
 }

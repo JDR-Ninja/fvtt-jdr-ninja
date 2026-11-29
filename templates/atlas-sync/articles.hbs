@@ -1,0 +1,26 @@
+{{!-- S7: every article of the world, to browse. No primary button here: « À traiter » is for acting. --}}
+<div class="jn-tools">
+  <input type="search" class="jn-grow" data-control="articleSearch" value="{{articles.query}}" placeholder="{{localize "JDRNINJA.sync.articles.search"}}" aria-label="{{localize "JDRNINJA.sync.articles.search"}}">
+  <select data-control="articleState" aria-label="{{localize "JDRNINJA.sync.list.allStates"}}">
+    <option value="">{{localize "JDRNINJA.sync.list.allStates"}}</option>
+    {{#each articles.states}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+  </select>
+  <select data-control="articleType" aria-label="{{localize "JDRNINJA.sync.articles.allTypes"}}">
+    <option value="">{{localize "JDRNINJA.sync.articles.allTypes"}}</option>
+    {{#each articles.types}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+  </select>
+</div>
+<div class="jn-scroll">
+  <ul class="jn-rows jn-articles">
+    <li class="jn-row jn-head" aria-hidden="true"><span>{{localize "JDRNINJA.sync.articles.search"}}</span><span>{{localize "JDRNINJA.sync.access.column"}}</span><span>{{localize "JDRNINJA.sync.list.colState"}}</span><span></span></li>
+    {{#each articles.rows}}
+      <li class="jn-row jn-article-row{{#if selected}} is-selected{{/if}}" data-row-id="{{id}}" tabindex="-1" {{#if selected}}aria-selected="true"{{/if}}>
+        <span class="jn-row-name" title="{{title}}">{{title}}{{#if typeLabel}} <span class="jn-muted jn-small">· {{typeLabel}}</span>{{/if}}</span>
+        <span class="jn-muted jn-small">{{access}}</span>
+        <span class="jn-pill jn-pill--{{pill.level}}"><i class="fa-solid {{pill.icon}}" aria-hidden="true"></i> {{pill.label}}</span>
+        {{> "modules/jdr-ninja/templates/menu.hbs" menu=menu}}
+      </li>
+    {{/each}}
+  </ul>
+  {{#if articles.remaining}}<button type="button" class="jn-plain jn-more" data-action="moreArticles">{{articles.remainingLabel}}</button>{{/if}}
+</div>

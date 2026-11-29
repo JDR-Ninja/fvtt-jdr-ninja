@@ -29,6 +29,9 @@ export function progressState(state, levels) {
   return { max, value: 0, text: MT("progress.folder") };
 }
 
+/** True when a drag carries files (a text or a link dragged over the window is none of the window's business). */
+export const carriesFiles = event => Array.from(event?.dataTransfer?.types ?? []).includes("Files");
+
 export class MapImportPanel extends HandlebarsApplicationMixin(ApplicationV2) {
   static instance = null;
   /** One window, for a GM only: the Scenes directory button and the module API reuse it. */
@@ -43,6 +46,7 @@ export class MapImportPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       import: MapImportPanel.prototype._import,
       clear: MapImportPanel.prototype._clear,
+      choose: MapImportPanel.prototype._choose,
       another: MapImportPanel.prototype._clear,
       view: MapImportPanel.prototype._view,
     },
@@ -58,6 +62,8 @@ export class MapImportPanel extends HandlebarsApplicationMixin(ApplicationV2) {
   _progress = null;
   _result = null;
   _warnings = [];
+  /** The element the drop listeners are on: they stay across renderings, so they are added once per element. */
+  _dropRoot = null;
 
   async _prepareContext() {
     const gm = game.user?.isGM === true, missing = gm ? missingFilePermission(game.user) : null;
@@ -81,8 +87,40 @@ export class MapImportPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
 
+  /** A ZIP dropped on the window is read like a chosen file; a locked, busy or finished window takes none. */
+  _acceptsFile() {
+    const gm = game.user?.isGM === true;
+    return gm && !missingFilePermission(game.user) && !this._busy && !this._result;
+  }
+  _dragOver(event) {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    const accepts = this._acceptsFile();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = accepts ? "copy" : "none";
+    this.element?.querySelector?.("[data-maps-drop]")?.classList.toggle("is-over", accepts);
+  }
+  _dragLeave(event) {
+    if (event.relatedTarget && this.element?.contains?.(event.relatedTarget)) return;
+    this.element?.querySelector?.("[data-maps-drop]")?.classList.remove("is-over");
+  }
+  _drop(event) {
+    if (!carriesFiles(event)) return;
+    event.preventDefault(); event.stopPropagation?.();
+    this.element?.querySelector?.("[data-maps-drop]")?.classList.remove("is-over");
+    const file = event.dataTransfer?.files?.[0];
+    if (file && this._acceptsFile()) return this._load(file);
+  }
+  /** The file button stays for the keyboard: it opens the file field the window keeps out of sight. */
+  _choose() { this.element?.querySelector('input[name="archive"]')?.click(); }
+
   _onRender(context, options) {
     super._onRender?.(context, options);
+    if (this.element && this.element !== this._dropRoot && this.element.addEventListener) {
+      this._dropRoot = this.element;
+      this.element.addEventListener("dragover", event => this._dragOver(event));
+      this.element.addEventListener("dragleave", event => this._dragLeave(event));
+      this.element.addEventListener("drop", event => this._drop(event));
+    }
     const archive = this.element.querySelector('input[name="archive"]');
     archive?.addEventListener("change", () => { const file = archive.files?.[0]; if (file) void this._load(file); });
     this.element.querySelector('input[name="folder"]')?.addEventListener("input", event => {

@@ -3,30 +3,30 @@ import { normalizeOrigin } from "../auth/origin.js";
 import { overlayRelay, LEGACY_OVERLAY_ID } from "./relay.js";
 import { dsnAppearanceStatus } from "./payload.js";
 import { formatMoment } from "../ui/format.js";
-import { PILL_ICONS, accountStatus, overlayState, windowState, control } from "../ui/states.js";
+import { accountStatus, overlayState, windowState, control, pill } from "../ui/states.js";
 import { openSingleton, releaseSingleton } from "../ui/window.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const L = key => game.i18n.localize(`${I18N}.overlay.${key}`);
 const Fmt = (key, values) => game.i18n.format(`${I18N}.overlay.${key}`, values);
 
-const PILLS = { ok: { level: "success", icon: PILL_ICONS.success }, warning: { level: "warning", icon: PILL_ICONS.warning },
-  error: { level: "error", icon: PILL_ICONS.error } };
-
 /**
- * The pill of each diagnostics line, from the account's answer alone. `ok` also picks the line's message. A missing
- * subscription or overlay stops rolls from reaching the stream (`error`); no OBS source or no recent command poll
- * leaves the rest working (`warning`).
+ * What the account's answer says of each diagnostics line. A missing subscription or overlay stops rolls from reaching the
+ * stream; no OBS source or no recent command poll leaves the rest working. None is shown as an error: the line that needs
+ * attention carries a short state and the sentence beside it says what to do.
  */
 export function diagnosticStatus(data) {
-  const line = (ok, failure) => ({ ok, ...(ok ? PILLS.ok : PILLS[failure]) });
   return {
-    subscription: line(Boolean(data?.entitled), "error"),
-    overlay: line(Boolean(data?.overlay?.exists && data.overlay.enabled), "error"),
-    obs: line(data?.overlay?.connectedClients > 0, "warning"),
-    poll: line(Number.isFinite(data?.tableCommands?.secondsSinceLastPoll), "warning"),
+    subscription: { ok: Boolean(data?.entitled) },
+    overlay: { ok: Boolean(data?.overlay?.exists && data.overlay.enabled) },
+    obs: { ok: data?.overlay?.connectedClients > 0 },
+    poll: { ok: Number.isFinite(data?.tableCommands?.secondsSinceLastPoll) },
   };
 }
+
+/** The lines whose failure keeps a test roll from reaching a stream: the rest only needs attention. */
+const BLOCKING = new Set(["subscription", "overlay", "obs"]);
+const P = key => game.i18n.localize(`${I18N}.panel.${key}`);
 
 export { formatMoment } from "../ui/format.js";
 
@@ -98,6 +98,39 @@ export class OverlayPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       message: this._failure ? relay.errorText(this._failure) : "" });
   }
 
+  /**
+   * The diagnostics as lines: a label, a pill only on a line that needs attention (a short state, never a sentence) and the
+   * text. `problems` lists them in order with the sentence the status line uses. The command poll only matters while the
+   * table draws are on, and the Dice So Nice line only when the module has something to say about it.
+   */
+  _diagnosticLines(data) {
+    const rows = [], problems = [];
+    if (!data) return { rows, problems };
+    const lines = diagnosticStatus(data);
+    const add = (key, ok, text, failure = {}) => {
+      const label = L(`diag.${key}`);
+      if (ok) rows.push({ key, label, text, ok: true, pill: null });
+      else {
+        rows.push({ key, label, text, ok: false, pill: pill("warning", failure.pill ?? P("state.attention")) });
+        problems.push({ key, sentence: failure.sentence ?? text });
+      }
+    };
+    add("subscription", lines.subscription.ok, lines.subscription.ok ? L("diag.allowed") : L("error.notEntitled"),
+      { pill: P("state.subscriptionRequired") });
+    add("overlay", lines.overlay.ok, lines.overlay.ok ? P("state.active") : L("error.overlayDisabled"));
+    add("obs", lines.obs.ok, lines.obs.ok ? Fmt("diag.obsConnected", { count: data.overlay.connectedClients }) : L("noObsSourceHint"),
+      { sentence: L("noObsSource"), pill: L("noSource") });
+    // Local, not from the account: a Dice So Nice update can hide the roller's dice look from the module.
+    const dice = dsnAppearanceStatus();
+    if (dice !== "absent") {
+      add("dice", dice === "ok", dice === "ok" ? L("diag.diceOk") : Fmt("diag.diceUnreadable", { version: game.modules?.get("dice-so-nice")?.version ?? "" }));
+    }
+    if (game.user?.isGM && overlayRelay.setting("overlayTableCommandsEnabled") === true) {
+      add("poll", lines.poll.ok, lines.poll.ok ? Fmt("diag.pollRecent", { seconds: data.tableCommands.secondsSinceLastPoll }) : L("diag.pollMissing"));
+    }
+    return { rows, problems };
+  }
+
   async _prepareContext(options) {
     // The first render starts the automatic diagnostics before reading the state: the window opens on « Checking ».
     if (options?.isFirstRender) this._checkOnOpen();
@@ -105,21 +138,13 @@ export class OverlayPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     const access = relay.access({ requireEnabled: false });
     const data = this._diagnostics;
     const busy = this._controller !== null;
-    const status = this._status();
-    const rows = [];
-    const push = (key, message, pill) => rows.push({ label: L(`diag.${key}`), message, level: pill?.level ?? null, icon: pill?.icon ?? null });
-    if (data) {
-      const lines = diagnosticStatus(data);
-      push("subscription", L(lines.subscription.ok ? "diag.allowed" : "error.notEntitled"), lines.subscription);
-      push("overlay", L(lines.overlay.ok ? "diag.overlayActive" : "error.overlayDisabled"), lines.overlay);
-      push("obs", lines.obs.ok ? Fmt("diag.obsConnected", { count: data.overlay.connectedClients }) : L("diag.obsMissing"), lines.obs);
-      // Local, not from the account: a Dice So Nice update can hide the roller's dice look from the module.
-      const dice = dsnAppearanceStatus();
-      if (dice !== "absent") push("dice", dice === "ok" ? L("diag.diceOk")
-        : Fmt("diag.diceUnreadable", { version: game.modules?.get("dice-so-nice")?.version ?? "" }),
-      dice === "ok" ? PILLS.ok : PILLS.warning);
-      if (game.user?.isGM) push("poll", lines.poll.ok
-        ? Fmt("diag.pollRecent", { seconds: data.tableCommands.secondsSinceLastPoll }) : L("diag.pollMissing"), lines.poll);
+    const { rows, problems } = this._diagnosticLines(data);
+    let status = this._status();
+    const blocked = problems.some(line => BLOCKING.has(line.key));
+    // A working overlay with a failed check is not « Actif »: the status line names the first problem beside the pill.
+    const working = status.state === "active";
+    if (working && problems.length) {
+      status = { ...status, state: "actionRequired", pill: pill("warning", P("state.attention")), step: null, line: problems[0].sentence };
     }
     const choices = (values, current, label) => values.map(value => ({ value,
       label: L(label(value)), selected: value === current }));
@@ -131,13 +156,13 @@ export class OverlayPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     return { busy, status, isGM: game.user?.isGM === true,
       tableCommands: relay.setting("overlayTableCommandsEnabled") === true,
       canCheck: access.ok && !busy,
-      // A test roll needs the overlay working: enabled, the account verified and the subscription granted.
-      canTest: status.state === "active" && !busy,
+      // A test roll needs the overlay working: enabled, the account verified, the subscription granted, the overlay and an OBS source there.
+      canTest: working && !blocked && !busy,
       // The state's own message already says what a failed read or a refused roll reports.
-      error: this._error && this._error !== status.step?.text ? this._error : "",
+      error: this._error && this._error !== (status.step?.text ?? status.line) ? this._error : "",
       filters: choices(["allPublic", "playersOnly"], relay.setting("overlayForwardFilter") ?? "allPublic", value => value),
       holds: choices(["0", "1", "2", "3", "5"], relay.setting("overlayCardHoldSeconds") ?? "0", value => `hold${value}`),
-      rows, hasDiagnostics: rows.length > 0, lastSuccess, lastError,
+      rows, hasDiagnostics: rows.length > 0, allWell: rows.length > 0 && problems.length === 0, lastSuccess, lastError,
       showDiagnostics: rows.length > 0 || Boolean(lastSuccess || lastError),
     };
   }

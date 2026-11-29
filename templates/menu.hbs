@@ -1,0 +1,9 @@
+{{!-- The « ⋮ » menu: `menu` is menuContext(items). Entries are data-action buttons handled by the window; bindMenus() opens and closes them. --}}
+<div class="jn-menu-wrap" data-jn-menu>
+  <button type="button" class="jn-icon-button" data-jn-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="{{menu.label}}" data-tooltip="{{menu.label}}"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>
+  <ul class="jn-menu" role="menu" hidden>
+    {{#each menu.items}}
+      <li role="none"><button type="button" role="menuitem" class="jn-menu-item{{#if destructive}} jn-quiet{{/if}}" data-action="{{action}}"{{#if id}} data-id="{{id}}"{{/if}}{{#if disabled}} disabled{{/if}}>{{#if icon}}<i class="fa-solid {{icon}}" aria-hidden="true"></i> {{/if}}{{label}}</button></li>
+    {{/each}}
+  </ul>
+</div>

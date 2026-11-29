@@ -126,8 +126,7 @@ test("cancelling during the waiting interval prevents another token poll", async
 });
 
 function connectionFixture({ gm = true, response, pair } = {}) {
-  const values = new Map([["accountOrigin", origin], ["atlasOrigin", origin],
-    ["accountToken", "old-account-token"], ["atlasToken", "old-atlas-token"]]);
+  const values = new Map([["accountOrigin", origin], ["accountToken", "old-account-token"]]);
   const calls = [];
   const writes = [];
   const settings = { get: (_module, key) => values.get(key),
@@ -137,25 +136,41 @@ function connectionFixture({ gm = true, response, pair } = {}) {
   return { connections, values, calls, writes };
 }
 const accountReply = { ok: true, data: { ok: true, account: "Test account", tokenKind: "foundry", entitled: false } };
-const atlasReply = { ok: true, data: { status: "OK", contractVersion: 1,
-  world: { id: "fixture-world", name: "Test Atlas world" }, tier: { allowed: false } } };
+const worldsReply = { ok: true, data: { status: "OK", contractVersion: 2,
+  items: [{ id: "world-1", title: "Althar", canSync: true }, { title: "no id" }] } };
 
-test("authentication succeeds without a paid entitlement and persists the correct credential", async () => {
-  for (const [kind, response] of [["account", accountReply], ["atlas", atlasReply]]) {
-    const fixture = connectionFixture({ response });
-    const result = await fixture.connections.connect(kind, { origin, token: "new-fixture-token" });
-    assert.equal(result.ok, true);
-    assert.equal(result.allowed, false);
-    assert.equal(fixture.values.get(`${kind}Token`), "new-fixture-token");
-    assert.equal(fixture.calls[0].token, "new-fixture-token");
-    assert.equal(fixture.writes[0][1], "");
+test("authentication succeeds without a paid entitlement and persists the one credential", async () => {
+  const fixture = connectionFixture({ response: accountReply });
+  const result = await fixture.connections.connect({ origin, token: "new-fixture-token" });
+  assert.equal(result.ok, true);
+  assert.equal(result.allowed, false);
+  assert.equal(fixture.values.get("accountToken"), "new-fixture-token");
+  assert.equal(fixture.calls[0].token, "new-fixture-token");
+  assert.equal(fixture.writes[0][1], "");
+});
+
+test("Atlas has no credential of its own: its check reads the worlds the account owns with the account's token", async () => {
+  const fixture = connectionFixture({ response: worldsReply });
+  assert.deepEqual(fixture.connections.configuration("atlas"), { origin, configured: true });
+  const result = await fixture.connections.check("atlas");
+  assert.deepEqual(result, { ok: true, worlds: [{ id: "world-1", title: "Althar", canSync: true }] });
+  assert.equal(fixture.calls[0].path, "/api/foundry/v1/atlas/worlds");
+  assert.equal(fixture.calls[0].token, "old-account-token");
+  // A site that speaks another contract is an outdated module; any other shape is not a site answer.
+  for (const [data, reason] of [[{ contractVersion: 1, status: "OK", items: [] }, "moduleOutdated"], [{ contractVersion: 2, status: "OK" }, "invalidResponse"]]) {
+    const other = connectionFixture({ response: { ok: true, data } });
+    assert.equal((await other.connections.check("atlas")).reason, reason);
   }
+  const none = connectionFixture({ response: worldsReply });
+  none.values.set("accountToken", "");
+  assert.equal((await none.connections.check("atlas")).reason, "unconfigured");
+  assert.deepEqual(none.calls, []);
 });
 
 test("rejected or malformed credentials leave an existing connection intact", async () => {
   for (const response of [{ ok: false, reason: "unauthorized" }, { ok: true, data: { ok: true } }]) {
     const fixture = connectionFixture({ response });
-    assert.equal((await fixture.connections.connect("account", { origin, token: "bad-fixture-token" })).ok, false);
+    assert.equal((await fixture.connections.connect({ origin, token: "bad-fixture-token" })).ok, false);
     assert.equal(fixture.values.get("accountToken"), "old-account-token");
     assert.deepEqual(fixture.writes, []);
   }
@@ -163,18 +178,15 @@ test("rejected or malformed credentials leave an existing connection intact", as
 
 test("changing the server without a new paste never sends the stored credential", async () => {
   const fixture = connectionFixture({ response: accountReply });
-  assert.equal((await fixture.connections.connect("account", { origin: "https://other.test", token: "" })).reason,
-    "originChanged");
+  assert.equal((await fixture.connections.connect({ origin: "https://other.test", token: "" })).reason, "originChanged");
   assert.deepEqual(fixture.calls, []);
   assert.deepEqual(fixture.writes, []);
 });
 
-test("players cannot inspect or change the Atlas connection", async () => {
-  const fixture = connectionFixture({ gm: false, response: atlasReply });
+test("players have no Atlas connection: nothing is read or sent for it", async () => {
+  const fixture = connectionFixture({ gm: false, response: worldsReply });
   assert.equal(fixture.connections.configuration("atlas").configured, false);
   assert.equal((await fixture.connections.check("atlas")).reason, "notGM");
-  assert.equal((await fixture.connections.connect("atlas", { origin, token: "fixture-token" })).reason, "notGM");
-  assert.equal((await fixture.connections.disconnect("atlas")).reason, "notGM");
   assert.deepEqual(fixture.calls, []);
   assert.deepEqual(fixture.writes, []);
 });
@@ -182,22 +194,48 @@ test("players cannot inspect or change the Atlas connection", async () => {
 test("cancelling while verification is in flight prevents a late credential save", async () => {
   const controller = new AbortController();
   const fixture = connectionFixture({ response: () => { controller.abort(); return accountReply; } });
-  assert.equal((await fixture.connections.connect("account", { origin, token: "fixture-token", signal: controller.signal })).reason,
-    "cancelled");
+  assert.equal((await fixture.connections.connect({ origin, token: "fixture-token", signal: controller.signal })).reason, "cancelled");
   assert.deepEqual(fixture.writes, []);
 });
 
-test("account pairing verifies the issued credential before storing it", async () => {
-  const fixture = connectionFixture({ response: accountReply, pair: async () => ({ ok: true, token: "paired-fixture-token" }) });
+test("account pairing verifies the issued credential before storing it, and asks for no capability", async () => {
+  let pairOptions;
+  const fixture = connectionFixture({ response: accountReply, pair: async options => { pairOptions = options; return { ok: true, token: "paired-fixture-token" }; } });
   assert.equal((await fixture.connections.pairAccount({ origin })).ok, true);
   assert.equal(fixture.calls[0].token, "paired-fixture-token");
   assert.equal(fixture.values.get("accountToken"), "paired-fixture-token");
+  assert.equal("requestedCapabilities" in pairOptions, false);
 });
 
-test("local disconnect clears only the selected credential and performs no network request", async () => {
+test("local disconnect clears the credential and performs no network request", async () => {
   const fixture = connectionFixture();
-  await fixture.connections.disconnect("account");
+  await fixture.connections.disconnect();
   assert.equal(fixture.values.get("accountToken"), "");
-  assert.equal(fixture.values.get("atlasToken"), "old-atlas-token");
   assert.deepEqual(fixture.calls, []);
+});
+
+test("every request to the API carries the client marker and the module version; a language only when asked for", async () => {
+  const seen = [];
+  const fetchImpl = async (url, options) => { seen.push({ url, options }); return new Response(JSON.stringify({ ok: true }), { status: 200 }); };
+  await requestJson({ origin, path: "/api/foundry/v1/atlas/worlds", token: "fixture-token", clientVersion: "0.7.0", fetchImpl });
+  await requestJson({ origin, path: "/api/foundry/v1/generators/dnd/monsters/options", token: "fixture-token", clientVersion: "0.7.0", language: "en", fetchImpl });
+  await requestJson({ origin, path: "/api/foundry/v1/atlas/worlds", token: "fixture-token", clientVersion: "", fetchImpl });
+  assert.equal(seen[0].options.headers["X-Jdr-Ninja-Client"], "foundry-module");
+  assert.equal(seen[0].options.headers["X-Jdr-Ninja-Client-Version"], "0.7.0");
+  assert.equal("Accept-Language" in seen[0].options.headers, false);
+  assert.equal(seen[1].options.headers["Accept-Language"], "en");
+  assert.equal("X-Jdr-Ninja-Client-Version" in seen[2].options.headers, false, "no version to send, none sent");
+  // The version is read from the module when it is not given, and PUT and DELETE are possible.
+  globalThis.game = { modules: new Map([["jdr-ninja", { version: "0.7.0" }]]) };
+  try {
+    await requestJson({ origin, path: "/api/foundry/v1/atlas/worlds/w/articles/a", token: "fixture-token", body: {}, method: "PUT", fetchImpl });
+    await requestJson({ origin, path: "/api/foundry/v1/atlas/worlds/w/sync/jobs/j", token: "fixture-token", method: "DELETE", fetchImpl });
+  } finally { delete globalThis.game; }
+  assert.deepEqual(seen.slice(3).map(call => [call.options.method, call.options.headers["X-Jdr-Ninja-Client-Version"]]), [["PUT", "0.7.0"], ["DELETE", "0.7.0"]]);
+});
+
+test("a 426 is an outdated module, not a refused credential", async () => {
+  const fetchImpl = async () => new Response(JSON.stringify({ contractVersion: 2, status: "MODULE_OUTDATED" }), { status: 426 });
+  const result = await requestJson({ origin, path: "/api/foundry/v1/atlas/worlds", token: "fixture-token", fetchImpl });
+  assert.deepEqual([result.ok, result.reason, result.http, result.data.status], [false, "moduleOutdated", 426, "MODULE_OUTDATED"]);
 });

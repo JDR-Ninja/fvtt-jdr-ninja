@@ -1,0 +1,165 @@
+/*
+ * Level 1 of the Atlas blocks in Foundry (lot M6): a journal page shows an article as the site shows it.
+ *
+ * Scope: every rule starts with `.journal-page-content`, the container of a text page's content, both in reading
+ * (`section`) and in the editor (`prose-mirror`). Nothing outside a journal page is restyled.
+ * Colour: Foundry's own variables only, so the light and the dark themes follow by themselves. Text keeps the page's
+ * colour; a tone is a thin line and a light wash (a mix of the tone with transparency), never a text colour.
+ * The stylesheet shows a block and never hides one: a player who may read the journal sees exactly this.
+ */
+
+.journal-page-content {
+  --jn-tone-neutral: var(--color-border-light-tertiary, #7a7971);
+  --jn-tone-info: var(--color-level-info, #59a1f6);
+  --jn-tone-tip: var(--color-level-success, #26b231);
+  --jn-tone-warning: var(--color-level-warning, #ee9b3a);
+  --jn-tone-danger: var(--color-level-error, #ce0707);
+  --jn-tone-mystic: var(--color-cool-3, #584a75);
+  --jn-tone-gold: var(--color-warm-1, #ee9b3a);
+  --jn-tone-world: var(--color-level-success, #26b231);
+  --jn-tone-campaign: var(--color-level-info, #59a1f6);
+  --jn-line: var(--jn-tone-neutral);
+}
+
+/* The block's own tone, set by the attribute the converters write. */
+.journal-page-content :is(.atlas-callout, .atlas-factbox)[data-atlas-variant="info"],
+.journal-page-content .atlas-box[data-atlas-tone="info"] { --jn-line: var(--jn-tone-info); }
+.journal-page-content .atlas-callout[data-atlas-variant="tip"],
+.journal-page-content .atlas-box[data-atlas-tone="tip"] { --jn-line: var(--jn-tone-tip); }
+.journal-page-content .atlas-callout[data-atlas-variant="warning"],
+.journal-page-content .atlas-box[data-atlas-tone="warning"] { --jn-line: var(--jn-tone-warning); }
+.journal-page-content :is(.atlas-callout, .atlas-factbox)[data-atlas-variant="danger"],
+.journal-page-content .atlas-box[data-atlas-tone="danger"] { --jn-line: var(--jn-tone-danger); }
+.journal-page-content :is(.atlas-callout, .atlas-factbox)[data-atlas-variant="mystic"],
+.journal-page-content .atlas-box[data-atlas-tone="mystic"] { --jn-line: var(--jn-tone-mystic); }
+.journal-page-content .atlas-box[data-atlas-tone="gold"] { --jn-line: var(--jn-tone-gold); }
+.journal-page-content .atlas-factbox[data-atlas-variant="world"] { --jn-line: var(--jn-tone-world); }
+.journal-page-content .atlas-factbox[data-atlas-variant="campaign"] { --jn-line: var(--jn-tone-campaign); }
+
+/* A panel gets a formatting context of its own, so it sits beside a floated image or drops below it. */
+.journal-page-content :is(.atlas-callout, .atlas-box, .atlas-factbox, .atlas-quote) { display: flow-root; margin-block: 1rem; }
+.journal-page-content :is(.atlas-callout, .atlas-box, .atlas-factbox) > :is(p, ul, ol, blockquote, table):last-child { margin-bottom: 0; }
+
+/* Callout: a line round it, thicker on the start side, a light wash, the title in bold. */
+.journal-page-content .atlas-callout {
+  border: 1px solid var(--jn-line);
+  border-inline-start-width: 4px;
+  border-radius: 6px;
+  padding: 0.6rem 0.9rem;
+  background: color-mix(in srgb, var(--jn-line) 12%, transparent);
+}
+.journal-page-content :is(.atlas-callout-title, .atlas-box-title, .atlas-factbox-title) { margin: 0 0 0.4rem; font-weight: 700; }
+
+/* Box: four frames, the card by default. A kind of box has no look of its own in Foundry, only its frame and tone. */
+.journal-page-content .atlas-box { padding: 0.75rem 1rem; border-radius: 6px; background: color-mix(in srgb, var(--jn-line) 12%, transparent); border: 1px solid var(--jn-line); }
+.journal-page-content .atlas-box[data-atlas-frame="band"] { border-width: 0 0 0 4px; border-radius: 0; }
+.journal-page-content .atlas-box[data-atlas-frame="rule"] { border-width: 2px 0; border-radius: 0; }
+.journal-page-content .atlas-box[data-atlas-frame="double"] { border: 3px double var(--jn-line); }
+.journal-page-content .atlas-box[data-atlas-frame="ghost"] { border: 0; }
+.journal-page-content .atlas-box[data-atlas-kind="readAloud"] { font-style: italic; }
+.journal-page-content .atlas-box[data-atlas-kind="handout"] { font-family: var(--font-serif, serif); }
+.journal-page-content .atlas-box[data-atlas-align="left"] { float: left; width: 45%; margin-inline-end: 1rem; }
+.journal-page-content .atlas-box[data-atlas-align="right"] { float: right; width: 45%; margin-inline-start: 1rem; }
+
+/* Fact box: the title, then the label and the value of each row side by side. */
+.journal-page-content .atlas-factbox {
+  border: 1px solid var(--jn-line);
+  border-inline-start-width: 4px;
+  border-radius: 6px;
+  padding: 0.6rem 0.9rem;
+  background: color-mix(in srgb, var(--jn-line) 12%, transparent);
+}
+.journal-page-content .atlas-factbox-subtitle { margin: -0.25rem 0 0.4rem; opacity: 0.8; font-size: 0.9em; }
+.journal-page-content .atlas-factbox > dl {
+  display: grid;
+  grid-template-columns: minmax(6rem, max-content) 1fr;
+  gap: 0.25rem 0.9rem;
+  margin: 0;
+}
+.journal-page-content .atlas-factbox > dl > dt { font-weight: 700; margin: 0; }
+.journal-page-content .atlas-factbox > dl > dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/* Foundry wraps the content of a label and of a value in a paragraph: it must not add a margin of its own. */
+.journal-page-content .atlas-factbox > dl :is(dt, dd) > p { margin: 0; }
+.journal-page-content .atlas-factbox > dl :is(dt, dd) > p + p { margin-top: 0.25rem; }
+
+/* Columns: a row shares its width over twelve parts; a column with a `data-atlas-span` takes that many, the others share the rest evenly. */
+.journal-page-content .atlas-row { --jn-gap: 1.25rem; display: flex; gap: 0.5rem var(--jn-gap); margin-block: 1rem; }
+.journal-page-content .atlas-col { flex: 1 1 0; min-width: 0; }
+.journal-page-content .atlas-col > :first-child { margin-top: 0; }
+.journal-page-content .atlas-col > :last-child { margin-bottom: 0; }
+.journal-page-content .atlas-col[data-atlas-span="1"] { flex: 0 0 calc(1 / 12 * (100% + var(--jn-gap)) - var(--jn-gap)); }
+.journal-page-content .atlas-col[data-atlas-span="2"] { flex: 0 0 calc(2 / 12 * (100% + var(--jn-gap)) - var(--jn-gap)); }
+.journal-page-content .atlas-col[data-atlas-span="3"] { flex: 0 0 calc(3 / 12 * (100% + var(--jn-gap)) - var(--jn-gap)); }
+.journal-page-content .atlas-col[data-atlas-span="4"] { flex: 0 0 calc(4 / 12 * (100% + var(--jn-gap)) - var(--jn-gap)); }
+.journal-page-content .atlas-col[data-atlas-span="5"] { flex: 0 0 calc(5 / 12 * (100% + var(--jn-gap)) - var(--jn-gap)); }
+.journal-page-content .atlas-col[data-atlas-span="6"] { flex: 0 0 calc(6 / 12 * (100% + var(--jn-gap)) - var(--jn-gap)); }
+.journal-page-content .atlas-col[data-atlas-span="7"] { flex: 0 0 calc(7 / 12 * (100% + var(--jn-gap)) - var(--jn-gap)); }
+.journal-page-content .atlas-col[data-atlas-span="8"] { flex: 0 0 calc(8 / 12 * (100% + var(--jn-gap)) - var(--jn-gap)); }
+.journal-page-content .atlas-col[data-atlas-span="9"] { flex: 0 0 calc(9 / 12 * (100% + var(--jn-gap)) - var(--jn-gap)); }
+.journal-page-content .atlas-col[data-atlas-span="10"] { flex: 0 0 calc(10 / 12 * (100% + var(--jn-gap)) - var(--jn-gap)); }
+.journal-page-content .atlas-col[data-atlas-span="11"] { flex: 0 0 calc(11 / 12 * (100% + var(--jn-gap)) - var(--jn-gap)); }
+.journal-page-content .atlas-col[data-atlas-span="12"] { flex: 0 0 calc(12 / 12 * (100% + var(--jn-gap)) - var(--jn-gap)); }
+
+/* Spoiler: a native collapsible block, its summary a quiet bar. Open or closed, its text is in the page. */
+.journal-page-content details.atlas-spoiler {
+  border: 1px solid var(--color-border-light-tertiary, #7a7971);
+  border-radius: 6px;
+  margin-block: 1rem;
+  overflow: hidden;
+}
+.journal-page-content details.atlas-spoiler > summary {
+  padding: 0.35rem 0.75rem;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-size: 0.85em;
+  font-weight: 600;
+  cursor: pointer;
+}
+.journal-page-content details.atlas-spoiler > :not(summary) { margin-inline: 0.75rem; }
+.journal-page-content details.atlas-spoiler > summary + * { margin-top: 0.6rem; }
+.journal-page-content details.atlas-spoiler > :last-child { margin-bottom: 0.6rem; }
+
+/* Attributed quote: the quotation, then who said it on its own line. */
+.journal-page-content blockquote.atlas-quote {
+  border-inline-start: 3px solid var(--color-border-light-tertiary, #7a7971);
+  padding: 0.25rem 1rem;
+  margin-inline: 0;
+  font-style: italic;
+}
+.journal-page-content blockquote.atlas-quote > .atlas-quote-by {
+  margin: 0.4rem 0 0;
+  font-style: normal;
+  font-size: 0.9em;
+  text-align: end;
+}
+.journal-page-content blockquote.atlas-quote > .atlas-quote-by::before { content: "\2014\00a0"; }
+
+/* Drop cap: the first letter of the paragraph, three lines tall. */
+.journal-page-content p[data-atlas-drop-cap="true"]::first-letter {
+  float: left;
+  font-size: 3.2em;
+  line-height: 0.85;
+  padding-inline-end: 0.08em;
+  font-weight: 700;
+}
+
+/* A mention of an article the journal cannot link to (no journal for it in this world): a quiet underline, the label as text. */
+.journal-page-content .atlas-mention {
+  border-bottom: 1px dotted currentColor;
+  cursor: default;
+}
+
+/* A secret section of the site (kept as Foundry's own secret block): a members-only one is marked, a GM one keeps Foundry's look. */
+.journal-page-content section.secret[data-atlas-audience="members"] { border-inline-start-style: dashed; }
+
+/* Protected blocks (an image, a video, a table of contents, a map): shown whole, never edited here. */
+.journal-page-content :is(figure, div).atlas-block {
+  border: 1px solid var(--color-border-light-tertiary, #7a7971);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin-block: 1rem;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.journal-page-content .atlas-block > :is(p, figcaption) { margin: 0; font-size: 0.9em; }
+.journal-page-content figure.atlas-youtube { padding: 0; overflow: hidden; }
+.journal-page-content figure.atlas-youtube > iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
+.journal-page-content .atlas-block[contenteditable="false"] { user-select: none; }

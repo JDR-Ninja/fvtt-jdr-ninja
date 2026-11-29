@@ -1,6 +1,5 @@
 <div class="standard-form jn-layout jn-maps">
   <div class="jn-scroll">
-    <p class="jn-muted jn-maps-intro">{{localize "JDRNINJA.maps.intro"}}</p>
     {{#if permissionMessage}}<p class="notice notice-warning" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {{permissionMessage}}</p>{{/if}}
     {{#if failure}}
       <div class="notice notice-error" role="alert">
@@ -19,37 +18,28 @@
         <p>{{localize "JDRNINJA.maps.doneText"}} <strong>{{sceneName}}</strong></p>
       </section>
     {{else if hasArchive}}
-      <article class="jn-card jn-maps-summary" aria-labelledby="jn-maps-name">
-        <header class="jn-maps-title">
-          <h3 id="jn-maps-name">{{mapName}}</h3>
-          <p class="jn-muted">{{fileName}}</p>
-        </header>
-        <dl class="jn-maps-counts">
-          {{#each rows}}<div><dt>{{label}}</dt><dd>{{value}}</dd></div>{{/each}}
-        </dl>
-        <div class="jn-toolbar">
-          <button type="button" data-action="clear" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-file-zipper" aria-hidden="true"></i> {{localize "JDRNINJA.maps.chooseAnother"}}</button>
+      <section class="jn-section jn-maps-summary" aria-labelledby="jn-maps-name">
+        <div class="jn-maps-title">
+          <h3 id="jn-maps-name" class="jn-maps-name">{{mapName}}</h3>
+          <span class="jn-muted jn-maps-file">· {{fileName}}</span>
+          <button type="button" class="jn-maps-quiet" data-action="clear" {{#if busy}}disabled{{/if}}>{{localize "JDRNINJA.maps.chooseAnother"}}</button>
         </div>
-      </article>
-      <section class="jn-section" aria-labelledby="jn-maps-destination">
-        <h3 class="jn-section__title" id="jn-maps-destination"><i class="fa-solid fa-folder-open" aria-hidden="true"></i> {{localize "JDRNINJA.maps.destination"}}</h3>
-        <div class="form-group">
-          <label for="jn-maps-folder">{{localize "JDRNINJA.maps.folder"}}</label>
-          <div class="form-fields">
+        <div class="jn-rows">
+          {{#each rows}}<div class="jn-row jn-maps-kv"><span class="jn-muted">{{label}}</span><span>{{value}}</span></div>{{/each}}
+          <div class="jn-row jn-maps-kv">
+            <label for="jn-maps-folder">{{localize "JDRNINJA.maps.folder"}}</label>
             <input id="jn-maps-folder" name="folder" type="text" value="{{folder}}" maxlength="200" spellcheck="false" autocomplete="off"
-                   aria-invalid="{{folderInvalid}}" aria-describedby="jn-maps-folder-hint" {{#if busy}}disabled{{/if}}>
+                   aria-invalid="{{folderInvalid}}" {{#if folderInvalid}}aria-describedby="jn-maps-folder-hint"{{/if}} {{#if busy}}disabled{{/if}}>
+            {{#if folderInvalid}}<p class="jn-row-reason" id="jn-maps-folder-hint">{{localize "JDRNINJA.maps.folderHint"}}</p>{{/if}}
           </div>
-          <p class="hint" id="jn-maps-folder-hint">{{localize "JDRNINJA.maps.folderHint"}}</p>
         </div>
       </section>
     {{else}}
       <section class="jn-section">
-        <div class="form-group">
-          <label for="jn-maps-archive">{{localize "JDRNINJA.maps.file"}}</label>
-          <div class="form-fields">
-            <input id="jn-maps-archive" name="archive" type="file" accept=".zip,application/zip" aria-describedby="jn-maps-archive-hint" {{#if locked}}disabled{{/if}}>
-          </div>
-          <p class="hint" id="jn-maps-archive-hint">{{localize "JDRNINJA.maps.fileHint"}}</p>
+        <div class="jn-maps-drop{{#if locked}} is-locked{{/if}}" data-maps-drop>
+          <p>{{localize "JDRNINJA.maps.drop"}}</p>
+          <button type="button" data-action="choose" {{#if locked}}disabled{{/if}}>{{localize "JDRNINJA.maps.choose"}}</button>
+          <input name="archive" type="file" accept=".zip,application/zip" hidden aria-label="{{localize "JDRNINJA.maps.choose"}}" {{#if locked}}disabled{{/if}}>
         </div>
       </section>
     {{/if}}

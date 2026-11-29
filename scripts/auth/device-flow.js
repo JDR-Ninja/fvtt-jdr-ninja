@@ -2,17 +2,16 @@ import { ENDPOINTS } from "../constants.js";
 import { approvalUrl, normalizeOrigin, normalizeToken } from "./origin.js";
 import { requestJson, waitFor } from "./http.js";
 
-/** Existing Foundry device grant. This credential currently belongs to the overlay API. */
+/** The Foundry device grant: one approval, one credential for every feature (the overlay, the generators, Atlas). */
 export async function pairDevice({ origin, deviceName, signal, onChallenge = () => {},
-  request = requestJson, wait = waitFor, now = Date.now, requestedCapabilities = [] }) {
+  request = requestJson, wait = waitFor, now = Date.now }) {
   try { origin = normalizeOrigin(origin); }
   catch { return { ok: false, reason: "invalidOrigin" }; }
   try {
     if (signal?.aborted) return { ok: false, reason: "cancelled" };
     const startedAt = now();
     const auth = await request({ origin, path: ENDPOINTS.authorize,
-      body: { kind: "foundry", deviceName,
-        ...(requestedCapabilities.length ? { requestedCapabilities } : {}) }, signal });
+      body: { kind: "foundry", deviceName }, signal });
     if (!auth.ok) return auth;
     const data = auth.data;
     if (typeof data.deviceCode !== "string" || !data.deviceCode

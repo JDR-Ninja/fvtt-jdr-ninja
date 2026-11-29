@@ -1,0 +1,95 @@
+/* The all-in-one Atlas sync window. Shared components (layout, footer, pills, rows, buttons, the « ⋮ » menu) live in module.css:
+   this file only sets the layout of the window's own screens and lists. */
+
+.jdr-ninja-atlas [hidden] { display: none !important; }
+.jdr-ninja-atlas .jn-small { font-size: var(--font-size-12, 0.8rem); }
+.jdr-ninja-atlas .jn-grow { flex: 1 1 10rem; min-width: 0; }
+.jdr-ninja-atlas p { margin: 0; }
+.jdr-ninja-atlas .jn-atlas { gap: 0.6rem; }
+
+/* The header bar: the state first, then the account, the pickers, the last sync, « Actualiser » at the end (an icon with its
+   hint: with its word, the longer languages pushed it alone onto a second line). */
+.jdr-ninja-atlas .jn-atlas-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; }
+.jdr-ninja-atlas .jn-atlas-pick { flex: 0 1 auto; width: auto; max-width: 15rem; }
+.jdr-ninja-atlas .jn-atlas-refresh { margin-inline-start: auto; }
+.jdr-ninja-atlas .jn-atlas-account, .jdr-ninja-atlas .jn-atlas-last { overflow-wrap: anywhere; }
+
+/* The screens before the lists: a centred sentence, at most one button. */
+.jdr-ninja-atlas .jn-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.75rem; padding: 1.5rem 0.75rem; }
+.jdr-ninja-atlas .jn-stage-center { align-items: center; justify-content: center; text-align: center; }
+.jdr-ninja-atlas .jn-stage-title { margin: 0; border: none; font-size: var(--font-size-16, 1rem); font-weight: 600; }
+.jdr-ninja-atlas .jn-stage-text { max-width: 56ch; }
+.jdr-ninja-atlas .jn-stage button, .jdr-ninja-atlas .jn-button-link { flex: none; width: auto; }
+.jdr-ninja-atlas .jn-button-link { display: inline-flex; align-items: center; min-height: var(--input-height, 2rem); padding: 0 0.9rem; border-radius: 4px;
+  border: 1px solid var(--jn-line); text-decoration: none; font-weight: 600; }
+.jdr-ninja-atlas .jn-stage .notice { align-self: stretch; text-align: start; }
+.jdr-ninja-atlas .jn-progress { height: 0.5rem; border-radius: 999px; background: var(--jn-surface-strong); overflow: hidden; }
+.jdr-ninja-atlas .jn-progress > i { display: block; height: 100%; background: var(--color-level-info); transition: width 0.3s; }
+@media (prefers-reduced-motion: reduce) { .jdr-ninja-atlas .jn-progress > i { transition: none; } }
+.jdr-ninja-atlas .jn-pairing-step { align-self: stretch; }
+.jdr-ninja-atlas .jn-pairing-step .jn-pairing { text-align: center; }
+
+/* The first import: facts as rows, the duplicates under them. */
+.jdr-ninja-atlas .jn-import { gap: 0.6rem; }
+.jdr-ninja-atlas .jn-sec { margin: 0.75rem 0 0.25rem; border: none; font-size: var(--font-size-14, 0.9rem); font-weight: 600; }
+.jdr-ninja-atlas .jn-kv { align-items: baseline; }
+.jdr-ninja-atlas .jn-dup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem); align-items: center; }
+.jdr-ninja-atlas .jn-back { align-self: flex-start; }
+
+/* The lists: a rail with the five sections on the left, the pane on the right. */
+.jdr-ninja-atlas .jn-cols { flex: 1; min-height: 0; display: flex; gap: 1rem; }
+.jdr-ninja-atlas .jn-rail { flex: none; width: 11rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.jdr-ninja-atlas button.jn-rail-item { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; text-align: start;
+  background: transparent; border-color: transparent; box-shadow: none; }
+.jdr-ninja-atlas button.jn-rail-item.is-current { background: var(--jn-surface-strong); font-weight: 600; }
+.jdr-ninja-atlas .jn-rail-count { color: var(--color-text-secondary); font-weight: 400; }
+.jdr-ninja-atlas .jn-pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.jdr-ninja-atlas .jn-pane > .jn-scroll { gap: 0.5rem; }
+.jdr-ninja-atlas .jn-tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.jdr-ninja-atlas .jn-tools > select { flex: 0 1 auto; width: auto; max-width: 15rem; }
+@container (max-width: 640px) {
+  .jdr-ninja-atlas .jn-cols { flex-direction: column; gap: 0.5rem; }
+  .jdr-ninja-atlas .jn-rail { width: auto; flex-direction: row; flex-wrap: wrap; }
+  .jdr-ninja-atlas button.jn-rail-item { width: auto; }
+}
+
+/* A row of a list: a grid, so the columns line up from one row to the next; a reason spans the whole row. */
+.jdr-ninja-atlas :is(.jn-todo-row, .jn-char-row, .jn-article-row, .jn-queue-row, .jn-head) { display: grid; align-items: center; gap: 0.25rem 0.75rem; }
+.jdr-ninja-atlas .jn-todo > .jn-row { grid-template-columns: 1.5rem minmax(0, 1fr) 11rem 10rem 2rem; }
+.jdr-ninja-atlas .jn-chars > .jn-row { grid-template-columns: minmax(0, 1fr) 11rem 8rem auto; }
+.jdr-ninja-atlas .jn-articles > .jn-row { grid-template-columns: minmax(0, 1fr) 7rem 11rem 2rem; }
+.jdr-ninja-atlas .jn-queue > .jn-row { grid-template-columns: minmax(0, 1fr) 10rem 11rem auto; }
+.jdr-ninja-atlas .jn-head { padding-block: 0.15rem; font-size: var(--font-size-12, 0.8rem); color: var(--color-text-secondary); }
+.jdr-ninja-atlas .jn-todo > .jn-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; border-block-start-width: 2px; }
+.jdr-ninja-atlas .jn-group > strong { flex: 1 1 auto; }
+/* The state given to the new articles stays on the group's line, at its natural width. */
+.jdr-ninja-atlas .jn-group > select { flex: 0 1 auto; width: auto; max-width: 15rem; }
+.jdr-ninja-atlas .jn-row > .jn-row-reason { grid-column: 1 / -1; margin: 0; }
+.jdr-ninja-atlas .jn-row .notice { padding-block: 0.25rem; }
+.jdr-ninja-atlas .jn-row-action { min-width: 0; width: 100%; }
+.jdr-ninja-atlas .jn-row-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.35rem; flex-wrap: wrap; }
+.jdr-ninja-atlas .jn-row-actions > button:not(.jn-icon-button) { width: auto; }
+.jdr-ninja-atlas .jn-row .jn-pill { justify-self: start; }
+.jdr-ninja-atlas .jn-tick { margin: 0; }
+.jdr-ninja-atlas .jn-row:focus-visible { outline: 2px solid var(--color-level-info); outline-offset: -2px; }
+@container (max-width: 760px) {
+  .jdr-ninja-atlas .jn-todo > .jn-row { grid-template-columns: 1.5rem minmax(0, 1fr) 9rem 2rem; }
+  .jdr-ninja-atlas .jn-todo > .jn-row > .jn-row-action { grid-column: 2 / -1; }
+  .jdr-ninja-atlas .jn-articles > .jn-row { grid-template-columns: minmax(0, 1fr) 9rem 2rem; }
+  .jdr-ninja-atlas .jn-articles > .jn-row > .jn-muted:nth-child(2) { display: none; }
+  .jdr-ninja-atlas .jn-chars > .jn-row, .jdr-ninja-atlas .jn-queue > .jn-row { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
+/* Options: a label and its control, a rule between two rows; a switch with its warning always visible. */
+.jdr-ninja-atlas .jn-check { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; }
+.jdr-ninja-atlas .jn-check > input { margin: 0; flex: none; }
+.jdr-ninja-atlas .jn-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
+.jdr-ninja-atlas .jn-more-types, .jdr-ninja-atlas .jn-checks > .jn-hint { flex: 1 1 100%; }
+.jdr-ninja-atlas .jn-more-types[open] { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.jdr-ninja-atlas .jn-more-types[open] > summary { flex: 1 1 100%; }
+.jdr-ninja-atlas .jn-secrets { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem; }
+.jdr-ninja-atlas .jn-options { gap: 0.25rem; }
+.jdr-ninja-atlas button.jn-more { align-self: flex-start; }
+
+/* The end-of-import notification's « Ouvrir » button, added to Foundry's own notification. */
+button.jn-notification-open { flex: none; width: auto; margin-inline-start: 0.75rem; padding-inline: 0.75rem; }

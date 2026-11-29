@@ -12,7 +12,7 @@ import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { SUPPORTED_SYSTEMS, STATUS, VALIDATION_ERROR, MAX_WRITE_BODY_BYTES, WRITE_BODY_HEADROOM_BYTES, supportedSystemIds }
+import { SUPPORTED_SYSTEMS, STATUS, STATUS_TEXT, VALIDATION_ERROR, MAX_WRITE_BODY_BYTES, WRITE_BODY_HEADROOM_BYTES, supportedSystemIds }
   from "../../constants.js";
 import { systemGuard, guardMessage } from "../../system-guard.js";
 import { buildPayload, buildPortrait, writeBody, writeBodyBytes, dropOversizedPortrait, portraitLimitMegabytes }
@@ -159,7 +159,9 @@ test("buildPayload names the system twice for every supported system: systemSlug
   for (const [id, entry] of Object.entries(SUPPORTED_SYSTEMS)) {
     stubWorld(id, entry.min);
     const payload = await buildPayload(bareActor());
-    assert.deepEqual(Object.keys(payload), ["systemSlug", "sourceSystemId", "sourceSystemVersion", "rpgData"], id);
+    // `rulesEdition` is sent by a dnd5e world only (the D&D edition it plays); `fullSheet` is never sent.
+    const keys = ["systemSlug", "sourceSystemId", "sourceSystemVersion", "rpgData", ...(id === "dnd5e" ? ["rulesEdition"] : [])];
+    assert.deepEqual(Object.keys(payload), keys, id);
     assert.equal(payload.systemSlug, entry.atlasSlug);
     assert.equal(payload.sourceSystemId, id);
     assert.equal(payload.sourceSystemVersion, entry.min);
@@ -223,7 +225,7 @@ test("portrait: a failed or empty fetch yields no portrait and never throws", as
 
 test("the request is measured as the UTF-8 JSON the API client posts, contract version included", () => {
   const payload = { name: "Éowyn « l'intrépide »", rpgData: { notes: "\u{1F409}" } };
-  assert.deepEqual(writeBody(payload), { contractVersion: 1, ...payload });
+  assert.deepEqual(writeBody(payload), { contractVersion: 2, ...payload });
   assert.equal(writeBodyBytes(payload), new TextEncoder().encode(JSON.stringify(writeBody(payload))).length);
   assert.ok(writeBodyBytes(payload) > JSON.stringify(writeBody(payload)).length, "multi-byte characters count as bytes");
 });
@@ -265,7 +267,9 @@ test("the portrait warning shows only on a successful write that left the portra
 test("the five language files carry identical key sets, and every STATUS and VALIDATION_ERROR code has its string", () => {
   const keySets = Object.fromEntries(LANGUAGES.map((code) => [code, Object.keys(flatten(readLanguage(code))).sort()]));
   for (const code of LANGUAGES) assert.deepEqual(keySets[code], keySets.en, `${code} vs en`);
-  for (const status of Object.values(STATUS)) assert.ok(keySets.en.includes(`JDRNINJA.atlas.status.${status}`), status);
+  for (const status of Object.values(STATUS)) {
+    assert.ok(keySets.en.includes(STATUS_TEXT[status] ?? `JDRNINJA.atlas.status.${status}`), status);
+  }
   for (const error of Object.values(VALIDATION_ERROR)) assert.ok(keySets.en.includes(`JDRNINJA.atlas.error.${error}`), error);
   // No em-dash anywhere; no « tu » in the French copy (vouvoiement). Letter boundaries are Unicode
   // ones: JS `\b` is ASCII-only and would read the « tes » of « requêtes » as a word.

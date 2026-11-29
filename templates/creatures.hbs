@@ -13,24 +13,31 @@
     {{#if showSubscriptionLink}}<p class="jn-creature-link"><a href="{{subscriptionsUrl}}" target="_blank" rel="noopener noreferrer" data-jdr-subscriptions="creatures"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> {{localize "JDRNINJA.creatures.subscription"}}</a></p>{{/if}}
     {{#if cooldown}}<p class="notice notice-info" role="status"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> {{cooldownText}}</p>{{/if}}
     {{#if hasCatalog}}
-      <div class="jn-section jn-creature-options" role="group" aria-label="{{title}}">
+      {{#if preview}}
+        <div class="jn-creature-recap">
+          <p class="jn-muted jn-creature-recap-text">{{recap}}</p>
+          <button type="button" class="jn-creature-quiet" data-action="edit" aria-expanded="{{#if editing}}true{{else}}false{{/if}}" aria-controls="jn-{{kind}}-form" {{#if busy}}disabled{{/if}}>{{localize "JDRNINJA.creatures.edit"}} <i class="fa-solid {{#if editing}}fa-chevron-down{{else}}fa-chevron-right{{/if}}" aria-hidden="true"></i></button>
+        </div>
+      {{/if}}
+      {{#if showForm}}
+      <div class="jn-section jn-creature-options" id="jn-{{kind}}-form" role="group" aria-label="{{title}}">
         <div class="jn-grid-2">
           {{#each primaryFields}}
             <div class="form-group">
               <label for="{{id}}">{{label}}{{#if error}} <i class="fa-solid fa-circle-exclamation jn-creature-invalid" aria-hidden="true"></i>{{/if}}</label>
               <div class="form-fields">
-                <select id="{{id}}" name="{{name}}" data-creature-option aria-invalid="{{error}}" {{#if hint}}aria-describedby="{{id}}-hint"{{/if}} {{#if @root.busy}}disabled{{/if}}>
+                <select id="{{id}}" name="{{name}}" data-creature-option aria-invalid="{{error}}" {{#if description}}aria-describedby="jn-{{@root.kind}}-descriptions"{{/if}} {{#if @root.busy}}disabled{{/if}}>
                   {{#if unavailableSelection}}<option selected value="{{value}}">{{value}} ({{localize "JDRNINJA.creatures.unavailableChoice"}})</option>{{/if}}
                   {{#each choices}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
                 </select>
               </div>
-              {{#if hint}}<p class="hint" id="{{id}}-hint">{{hint}}</p>{{/if}}
             </div>
           {{/each}}
         </div>
+        {{#if primaryDescriptions.length}}<p class="jn-creature-descriptions jn-muted" id="jn-{{kind}}-descriptions">{{#each primaryDescriptions}}{{#if label}}<strong>{{label}}.</strong> {{/if}}{{text}}{{#unless @last}} {{/unless}}{{/each}}</p>{{/if}}
         {{#if hasAdvanced}}
           <details class="jn-creature-advanced" data-creature-advanced {{#if advanced}}open{{/if}}>
-            <summary>{{localize "JDRNINJA.creatures.advanced"}}</summary>
+            <summary>{{localize "JDRNINJA.creatures.advanced"}}<i class="fa-solid fa-chevron-right jn-chevron" aria-hidden="true"></i></summary>
             <div class="jn-grid-2">
               {{#each advancedFields}}
                 {{#if boolean}}
@@ -42,23 +49,24 @@
                   <div class="form-group">
                     <label for="{{id}}">{{label}}{{#if error}} <i class="fa-solid fa-circle-exclamation jn-creature-invalid" aria-hidden="true"></i>{{/if}}</label>
                     <div class="form-fields">
-                      <select id="{{id}}" name="{{name}}" data-creature-option aria-invalid="{{error}}" {{#if hint}}aria-describedby="{{id}}-hint"{{/if}} {{#if @root.busy}}disabled{{/if}}>
+                      <select id="{{id}}" name="{{name}}" data-creature-option aria-invalid="{{error}}" {{#if description}}aria-describedby="jn-{{@root.kind}}-advanced-descriptions"{{/if}} {{#if @root.busy}}disabled{{/if}}>
                         {{#if unavailableSelection}}<option selected value="{{value}}">{{value}} ({{localize "JDRNINJA.creatures.unavailableChoice"}})</option>{{/if}}
                         {{#each choices}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
                       </select>
                     </div>
-                    {{#if hint}}<p class="hint" id="{{id}}-hint">{{hint}}</p>{{/if}}
                   </div>
                 {{/if}}
               {{/each}}
             </div>
+            {{#if advancedDescriptions.length}}<p class="jn-creature-descriptions jn-muted" id="jn-{{kind}}-advanced-descriptions">{{#each advancedDescriptions}}{{#if label}}<strong>{{label}}.</strong> {{/if}}{{text}}{{#unless @last}} {{/unless}}{{/each}}</p>{{/if}}
           </details>
         {{/if}}
       </div>
+      {{/if}}
       {{#if invalidOptions}}<p class="notice notice-error" role="alert"><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> {{localize "JDRNINJA.creatures.error.invalidOptions"}}</p>{{/if}}
     {{/if}}
     {{#if preview}}
-      <article class="jn-card jn-creature-preview" aria-labelledby="jn-{{kind}}-preview-name">
+      <article class="jn-creature-preview" aria-labelledby="jn-{{kind}}-preview-name">
         <header class="jn-creature-title">
           <h3 id="jn-{{kind}}-preview-name">{{preview.name}}</h3>
           <p class="jn-creature-meta">
@@ -72,38 +80,36 @@
         {{#if preview.changed}}<p class="notice notice-info"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> {{localize "JDRNINJA.creatures.changed"}}</p>{{/if}}
         <div class="jn-creature-biography">{{{preview.biography}}}</div>
         <details class="jn-creature-rules">
-          <summary>{{localize "JDRNINJA.creatures.rules"}}</summary>
+          <summary>{{localize "JDRNINJA.creatures.rules"}}<i class="fa-solid fa-chevron-right jn-chevron" aria-hidden="true"></i></summary>
           {{#each preview.entries}}<section class="jn-creature-entry"><h4>{{name}}</h4><div>{{{description}}}</div></section>{{/each}}
         </details>
         <p class="jn-muted jn-creature-limit"><i class="fa-solid fa-hand" aria-hidden="true"></i> {{localize "JDRNINJA.creatures.manualLimit"}}</p>
       </article>
       <section class="jn-section jn-creature-destination" aria-labelledby="jn-{{kind}}-destination">
         <div class="jn-creature-head">
-          <h3 class="jn-section__title" id="jn-{{kind}}-destination"><i class="fa-solid fa-earth-europe" aria-hidden="true"></i> {{localize "JDRNINJA.creatures.destination"}}{{#if worldName}} <span class="jn-muted jn-creature-world">· {{worldName}}</span>{{/if}}</h3>
+          <h3 class="jn-section__title" id="jn-{{kind}}-destination">{{localize "JDRNINJA.creatures.destination"}}{{#if worldName}} <span class="jn-muted jn-creature-world">· {{worldName}}</span>{{/if}}</h3>
           {{#if imported}}<span class="jn-pill jn-pill--success" role="status"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> {{localize "JDRNINJA.creatures.imported"}}</span>{{/if}}
         </div>
-        <p class="jn-muted">{{localize "JDRNINJA.creatures.destinationHint"}}</p>
-        <div class="jn-grid-2">
-          <div class="form-group">
+        <div class="jn-rows">
+          <div class="jn-row jn-creature-kv">
             <label for="jn-{{kind}}-name">{{localize "JDRNINJA.creatures.actorName"}}</label>
-            <div class="form-fields"><input id="jn-{{kind}}-name" name="importName" value="{{name}}" maxlength="256" {{#if busy}}disabled{{/if}}></div>
+            <input id="jn-{{kind}}-name" name="importName" value="{{name}}" maxlength="256" {{#if busy}}disabled{{/if}}>
           </div>
-          <div class="form-group">
+          <div class="jn-row jn-creature-kv">
             <label for="jn-{{kind}}-folder">{{localize "JDRNINJA.creatures.actorFolder"}}</label>
-            <div class="form-fields">
-              <select id="jn-{{kind}}-folder" name="importFolder" {{#if busy}}disabled{{/if}}>
-                <option value="">{{localize "JDRNINJA.creatures.rootFolder"}}</option>
-                {{#each folders}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
-              </select>
-            </div>
+            <select id="jn-{{kind}}-folder" name="importFolder" {{#if busy}}disabled{{/if}}>
+              <option value="">{{localize "JDRNINJA.creatures.rootFolder"}}</option>
+              {{#each folders}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+            </select>
           </div>
         </div>
+        <p class="jn-muted jn-creature-destination-hint">{{localize "JDRNINJA.creatures.destinationHint"}}</p>
       </section>
     {{/if}}
   </div>
   <footer class="form-footer jn-footer">
     {{#if imported}}
-      <button type="button" class="bright" data-action="sheet"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> {{localize "JDRNINJA.creatures.sheet"}}</button>
+      <button type="button" class="bright" data-action="sheet"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> {{localize "JDRNINJA.creatures.openSheet"}}</button>
     {{else if preview}}
       <button type="button" class="bright" data-action="create" {{#unless canCreate}}disabled{{/unless}}><i class="fa-solid fa-user-plus" aria-hidden="true"></i> {{localize "JDRNINJA.creatures.create"}}</button>
     {{else}}
@@ -111,7 +117,8 @@
     {{/if}}
     {{#if preview}}
       <button type="button" data-action="generate" {{#unless canGenerate}}disabled{{/unless}}><i class="fa-solid fa-dice" aria-hidden="true"></i> {{localize "JDRNINJA.creatures.regenerate"}}</button>
-      <button type="button" data-action="dismiss" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-xmark" aria-hidden="true"></i> {{localize "JDRNINJA.creatures.dismiss"}}</button>
+      <span class="jn-footer-spacer" aria-hidden="true"></span>
+      <button type="button" class="jn-creature-quiet" data-action="dismiss" {{#if busy}}disabled{{/if}}>{{localize "JDRNINJA.creatures.dismiss"}}</button>
     {{/if}}
     {{#if busy}}<button type="button" data-action="cancel"><i class="fa-solid fa-ban" aria-hidden="true"></i> {{localize "JDRNINJA.button.cancel"}}</button>{{/if}}
   </footer>

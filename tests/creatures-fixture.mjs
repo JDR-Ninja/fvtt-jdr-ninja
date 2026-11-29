@@ -7,10 +7,10 @@ export function gameFixture() {
   return { values, release: { generation: 14 }, system: { id: "dnd5e", version: "5.3.3" }, world: { id: "world", title: "Test" },
     user: { id: "gm", isGM: true }, settings: { get: (_module, key) => values[key] }, actors: new Map(), folders: new Map() };
 }
-export function capabilityFixture(granted = true, entitled = true) {
+export function capabilityFixture(entitled = true) {
   return { contractVersion: 1, status: "ok", account: { displayName: "Fixture GM" },
-    features: { dndCreatures: { granted, entitled, allowed: granted && entitled,
-      reason: !granted ? "devicePermissionRequired" : !entitled ? "tierRequired" : null } }, supportedTargets: [TARGET],
+    features: { dndCreatures: { granted: true, entitled, allowed: entitled,
+      reason: !entitled ? "tierRequired" : null } }, supportedTargets: [TARGET],
     generationPolicy: { scope: "user", sharedGenerators: ["monster", "npc"], maxConcurrent: 1,
       windows: [{ windowSeconds: 60, limit: 10 }, { windowSeconds: 3600, limit: 100 }] } };
 }

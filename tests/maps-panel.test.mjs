@@ -30,7 +30,7 @@ const gm = (upload = true, browse = true) => ({ id: "gm", isGM: true,
   can: permission => (permission === "FILES_UPLOAD" && upload) || (permission === "FILES_BROWSE" && browse) });
 const reset = (strings = locales.en, user = gm()) => { globalThis.game = { user, i18n: i18n(strings), scenes: new Map(), system: { grid: { units: "ft" } }, world: { id: "world-panel" } }; };
 reset();
-const { MapImportPanel, MT, describeFailure, progressState } = await import("../scripts/maps/panel.js");
+const { MapImportPanel, MT, describeFailure, progressState, carriesFiles } = await import("../scripts/maps/panel.js");
 const { renderMapButton, registerMapIntegration } = await import("../scripts/maps/integration.js");
 const { MapError, MAP_ERROR_CODES } = await import("../scripts/maps/errors.js");
 const { readMapArchive } = await import("../scripts/maps/zip.js");
@@ -41,7 +41,7 @@ function render(context, strings = locales.en) {
   renderer.registerHelper("localize", key => strings[key] ?? key);
   return renderer.compile(template)(context).replace(/>\s+</g, "><");
 }
-const buttons = html => [...html.matchAll(/<button type="button"(?: class="bright")? data-action="(\w+)"([^>]*)>/g)]
+const buttons = html => [...html.matchAll(/<button type="button"(?: class="[\w-]+")? data-action="(\w+)"([^>]*)>/g)]
   .map(match => ({ action: match[1], disabled: /\bdisabled\b/.test(match[2]) }));
 const archive = async () => readMapArchive(archiveFixture());
 async function loaded(overrides = {}) {
@@ -74,22 +74,32 @@ test("the window is 600 px wide, like the other feature windows", () => {
 test("with no file chosen the window asks for one and the import button is off", async () => {
   const panel = new MapImportPanel(), context = await panel._prepareContext(), html = render(context);
   assert.equal(context.hasArchive, false); assert.equal(context.canImport, false);
-  assert(html.includes('<input id="jn-maps-archive" name="archive" type="file"'));
-  assert(!html.includes('name="folder"'));
-  assert.deepEqual(buttons(html), [{ action: "import", disabled: true }]);
-  assert(html.includes(locales.en["JDRNINJA.maps.fileHint"]));
+  // The drop zone says what to drop and keeps the file button for the keyboard; the file field itself stays out of sight.
+  assert(html.includes(`<div class="jn-maps-drop" data-maps-drop><p>${locales.en["JDRNINJA.maps.drop"]}</p>`));
+  assert(html.includes(`data-action="choose" >${locales.en["JDRNINJA.maps.choose"]}</button>`));
+  assert(/<input name="archive" type="file" accept="[^"]*" hidden aria-label="Choose a file"/.test(html));
+  assert(!html.includes('name="folder"')); assert(!html.includes(locales.en["JDRNINJA.maps.intro"]), "nothing above the drop zone");
+  assert.deepEqual(buttons(html), [{ action: "choose", disabled: false }, { action: "import", disabled: true }]);
+  assert.equal([...html.matchAll(/class="bright"/g)].length, 1);
 });
 
 test("a read archive shows its map and counts, offers the default folder and enables the import", async () => {
   const panel = await loaded(), context = await panel._prepareContext(), html = render(context);
   assert.equal(context.mapName, "Château des Brumes");
   assert.deepEqual(context.rows.map(row => [row.label, row.value]), [["Levels", 3], ["Walls and doors", 7], ["Passages between levels", 2], ["Difficult ground", 3], ["Drops", 1]]);
-  assert(html.includes('<h3 id="jn-maps-name">Château des Brumes</h3>'));
-  assert(html.includes("<dt>Walls and doors</dt><dd>7</dd>"));
+  assert(html.includes('<h3 id="jn-maps-name" class="jn-maps-name">Château des Brumes</h3>'));
+  assert(html.includes('<span class="jn-muted jn-maps-file">· carte-foundry.zip</span>'));
+  // The summary is rows, not a bordered card, and the folder is the last row.
+  assert(!html.includes("jn-card") && !html.includes("<dl"));
+  assert(html.includes('<div class="jn-row jn-maps-kv"><span class="jn-muted">Walls and doors</span><span>7</span></div>'));
+  assert.equal(html.match(/class="jn-row jn-maps-kv"/g).length, 6, "five counts and the folder");
+  assert(html.indexOf('name="folder"') > html.lastIndexOf("<span>1</span>"));
   assert(html.includes('name="folder" type="text" value="jdr-ninja/cartes/chateau-20261014-090507"'));
-  assert(!html.includes('name="archive"'));
+  assert(!html.includes('name="archive"') && !html.includes("jn-maps-drop"));
+  assert(!html.includes("jn-row-reason"), "the folder's rule of writing shows only when the folder is wrong");
   assert.equal(context.canImport, true);
   assert.deepEqual(buttons(html), [{ action: "clear", disabled: false }, { action: "import", disabled: false }]);
+  assert(html.includes(`data-action="clear" >${locales.en["JDRNINJA.maps.chooseAnother"]}</button>`));
   assert.equal([...html.matchAll(/class="bright"/g)].length, 1);
   for (const action of html.matchAll(/data-action="(\w+)"/g)) assert.equal(typeof MapImportPanel.DEFAULT_OPTIONS.actions[action[1]], "function", action[1]);
 });
@@ -98,6 +108,7 @@ test("an invalid folder is flagged and blocks the import; a missing permission l
   const flagged = await loaded({ _folder: "../elsewhere" }), context = await flagged._prepareContext(), html = render(context);
   assert.equal(context.folderInvalid, true); assert.equal(context.canImport, false);
   assert(html.includes('aria-invalid="true"')); assert.deepEqual(buttons(html).at(-1), { action: "import", disabled: true });
+  assert(html.includes(`<p class="jn-row-reason" id="jn-maps-folder-hint">${locales.en["JDRNINJA.maps.folderHint"]}</p>`), "the reason sits under the row it is about");
   reset(locales.en, gm(false));
   const locked = await loaded(), lockedContext = await locked._prepareContext();
   assert.equal(lockedContext.canImport, false); assert.equal(lockedContext.permissionMessage, locales.en["JDRNINJA.maps.error.noUpload"]);
@@ -330,7 +341,7 @@ test("a GM gets one labelled shortcut in the Scenes directory's header actions, 
   renderMapButton(null, [view.root]);
   const [button] = view.buttons();
   assert.equal(view.buttons().length, 1); assert.equal(button.className, "jdr-ninja-map-open jn-directory-button"); assert.equal(button.type, "button");
-  assert.equal(button.textContent, "Import a JDR Ninja map");
+  assert.equal(button.textContent, "", "an icon alone: the row says « JDR Ninja » and the hint names the window");
   assert.equal(button.attributes["data-tooltip"], locales.en["JDRNINJA.maps.title"]); assert.equal(button.attributes["aria-label"], locales.en["JDRNINJA.maps.title"]);
   assert.deepEqual([button.children[0].tag, button.children[0].className, button.children[0].attributes["aria-hidden"]], ["i", "fa-solid fa-map", "true"]);
   assert.equal(view.rows().length, 1); assert.equal(view.rows()[0].parent, view.actions);
@@ -348,11 +359,11 @@ test("the Scenes shortcut is the button the shared directory helper builds", () 
   renderMapButton(null, [view.root]);
   const [button] = view.buttons();
   const shared = shortcutButton({ className: "jdr-ninja-map-open", icon: "fa-solid fa-map", title: locales.en["JDRNINJA.maps.title"],
-    label: locales.en["JDRNINJA.maps.shortcut"], onClick() {} });
+    onClick() {} });
   const describe = element => ({ className: element.className, type: element.type, attributes: element.attributes, text: element.textContent,
     children: element.children.map(node => [node.tag, node.className, node.attributes, node.textContent]) });
   assert.deepEqual(describe(button), describe(shared));
-  assert.equal(button.children.length, 2, "an icon and a label");
+  assert.equal(button.children.length, 1, "an icon");
 });
 
 test("the shortcut joins the module's shared row, falls back to the footer or the root, and a player gets none", () => {
@@ -379,4 +390,54 @@ test("the shortcut joins the module's shared row, falls back to the footer or th
 test("the shortcut is drawn whenever the Scenes directory renders", () => {
   registerMapIntegration();
   assert.equal(hooks.get("renderSceneDirectory"), renderMapButton);
+});
+
+test("a ZIP dropped on the window is read like a chosen file; a locked, busy or finished window takes none", async () => {
+  reset();
+  const drag = (types, files = []) => ({ dataTransfer: { types, files, dropEffect: "" }, prevented: 0, stopped: 0,
+    preventDefault() { this.prevented++; }, stopPropagation() { this.stopped++; } });
+  const classes = new Set();
+  const element = { querySelector: selector => selector === "[data-maps-drop]" ? { classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name), remove: name => classes.delete(name) } } : null,
+    contains: () => false };
+  const zip = new Blob([archiveFixture()]); zip.name = "carte-foundry.zip";
+  const panel = new MapImportPanel(); panel.element = element;
+  assert.equal(carriesFiles(drag(["Files"])), true); assert.equal(carriesFiles(drag(["text/plain"])), false); assert.equal(carriesFiles({}), false);
+  // Over the window: a file may be dropped (the browser is told so), anything else is left alone.
+  const over = drag(["Files"]); panel._dragOver(over);
+  assert.equal(over.prevented, 1); assert.equal(over.dataTransfer.dropEffect, "copy"); assert(classes.has("is-over"));
+  panel._dragLeave({ relatedTarget: null }); assert(!classes.has("is-over"));
+  const text = drag(["text/plain"]); panel._dragOver(text); assert.equal(text.prevented, 0);
+  // The drop reads the archive: the summary and the default folder follow, as with the file field.
+  const drop = drag(["Files"], [zip]);
+  await panel._drop(drop);
+  assert.equal(drop.prevented, 1); assert.equal(drop.stopped, 1); assert(!classes.has("is-over"));
+  assert.equal(panel._fileName, "carte-foundry.zip"); assert.equal((await panel._prepareContext()).mapName, "Château des Brumes");
+  assert.equal((await panel._prepareContext()).canImport, true);
+  // A file that is no archive is reported before any import, as a chosen one is.
+  const bad = new Blob(["nope"]); bad.name = "x.zip";
+  await panel._drop(drag(["Files"], [bad]));
+  assert.equal(panel._archive, null); assert.equal(panel._failure.message, locales.en["JDRNINJA.maps.error.notZip"]);
+  // Busy, finished, or a role without the file permissions: nothing is read, and the drag says so.
+  for (const state of [{ _busy: true }, { _result: { sceneName: "x", sceneId: "y" } }]) {
+    const other = Object.assign(new MapImportPanel(), { element }, state);
+    await other._drop(drag(["Files"], [zip])); assert.equal(other._archive, null, JSON.stringify(state));
+  }
+  reset(locales.en, gm(false));
+  const locked = new MapImportPanel(); locked.element = element;
+  await locked._drop(drag(["Files"], [zip])); assert.equal(locked._archive, null);
+  const refused = drag(["Files"]); locked._dragOver(refused); assert.equal(refused.dataTransfer.dropEffect, "none");
+  reset(locales.en, player); const outsider = new MapImportPanel(); outsider.element = element;
+  await outsider._drop(drag(["Files"], [zip])); assert.equal(outsider._archive, null);
+  reset();
+});
+
+test("the listeners sit on the window once, however often it renders, and the file button opens the field", () => {
+  reset();
+  const added = [], clicks = [];
+  const element = { addEventListener: name => added.push(name), querySelector: selector => selector === 'input[name="archive"]' ? { click: () => clicks.push(1), addEventListener() {}, files: [] } : { addEventListener() {} } };
+  const panel = new MapImportPanel(); panel.element = element;
+  panel._onRender({}, {}); panel._onRender({}, {});
+  assert.deepEqual(added.filter(name => ["dragover", "dragleave", "drop"].includes(name)).sort(), ["dragleave", "dragover", "drop"]);
+  panel._choose(); assert.equal(clicks.length, 1);
+  assert.equal(typeof MapImportPanel.DEFAULT_OPTIONS.actions.choose, "function");
 });

@@ -2,9 +2,55 @@ import { FIELDS } from "./generated/dnd-foundry/record-fields.mjs";
 import { buildActor } from "./generated/dnd-foundry/export.mjs";
 
 export const TARGET = Object.freeze({ foundryGeneration: 14, systemId: "dnd5e", systemVersion: "5.3.3", rules: "2024" });
-export function compatibilityCode(current) {
+/**
+ * The dnd5e versions this module accepts: from `min` up to, not including, `below`. The generated actors were created and read
+ * back on dnd5e 5.3.3, 6.0.6 and 6.1.2 (acceptance of 2026-11-28); `below` is the first version nobody has checked.
+ */
+export const MODULE_RANGE = Object.freeze({ min: "5.3.3", below: "7.0.0" });
+/** Components of « 6.1.2 » (a missing one counts as 0), or null for anything that does not start with numbers. */
+export function parseVersion(value) {
+  const match = typeof value === "string" ? /^(\d{1,9})(?:\.(\d{1,9}))?(?:\.(\d{1,9}))?(?![\d.])/.exec(value.trim()) : null;
+  return match ? [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)] : null;
+}
+/** Compares two parsed versions component by component: 6.10.0 is above 6.9.0. */
+export function compareVersions(a, b) {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
+  return 0;
+}
+/** The range the site announces in `targetRange`: null when it announces none (an older site), undefined is « not asked yet ». */
+export function siteRangeOf(data) {
+  const range = data?.targetRange;
+  if (range === undefined || range === null) return null;
+  return { min: range.systemVersionMin, below: range.systemVersionBelow };
+}
+const validRange = range => object(range) && Object.keys(range).every(key => ["systemVersionMin", "systemVersionBelow"].includes(key))
+  && parseVersion(range.systemVersionMin) && parseVersion(range.systemVersionBelow)
+  && compareVersions(parseVersion(range.systemVersionMin), parseVersion(range.systemVersionBelow)) < 0;
+/**
+ * The range a world must be inside. `site` is what the site announced: undefined before any answer (the module's own range
+ * alone decides, so the first catalog can be asked for), null for a site that announces no range (the exact version of
+ * `TARGET`, as before), or its `{ min, below }`, which narrows the module's range.
+ */
+export function acceptedRange(site) {
+  if (site === null) return { min: TARGET.systemVersion, below: null, exact: true };
+  if (!site) return { ...MODULE_RANGE };
+  const pick = (a, b, wantHigher) => (compareVersions(parseVersion(a), parseVersion(b)) >= 0) === wantHigher ? a : b;
+  return { min: pick(MODULE_RANGE.min, site.min, true), below: pick(MODULE_RANGE.below, site.below, false) };
+}
+/** The two values of the sentence that names the range: its lower bound and the last major accepted, written « 6.x ». */
+export function rangeLabels(site) {
+  const { min, below, exact } = acceptedRange(site);
+  if (exact) return { min, last: min };
+  const [major, minor, patch] = parseVersion(below);
+  const last = minor === 0 && patch === 0 ? `${major - 1}.x` : patch === 0 ? `${major}.${minor - 1}.x` : `${major}.${minor}.${patch - 1}`;
+  return { min, last };
+}
+export function compatibilityCode(current, site) {
   if (current.system?.id !== TARGET.systemId) return "dndRequired";
-  if (Number(current.release?.generation) !== TARGET.foundryGeneration || current.system?.version !== TARGET.systemVersion) return "versionUnsupported";
+  if (Number(current.release?.generation) !== TARGET.foundryGeneration) return "versionUnsupported";
+  const version = parseVersion(current.system?.version), range = acceptedRange(site);
+  if (!version || compareVersions(version, parseVersion(range.min)) < 0) return "versionUnsupported";
+  if (range.exact ? current.system.version !== range.min : compareVersions(version, parseVersion(range.below)) >= 0) return "versionUnsupported";
   return "compatible";
 }
 export const OPTION_FIELDS = Object.freeze({
@@ -36,9 +82,9 @@ export function capabilities(data) {
   bounded(data);
   const feature = data?.features?.dndCreatures;
   ensure(data?.contractVersion === 1 && data.status === "ok" && string(data.account?.displayName, 256));
-  ensure(object(feature) && typeof feature.granted === "boolean" && typeof feature.entitled === "boolean"
-    && feature.allowed === (feature.granted && feature.entitled)
-    && feature.reason === (!feature.granted ? "devicePermissionRequired" : !feature.entitled ? "tierRequired" : null));
+  ensure(object(feature) && feature.granted === true && typeof feature.entitled === "boolean"
+    && feature.allowed === feature.entitled
+    && feature.reason === (!feature.entitled ? "tierRequired" : null));
   ensure(list(data.supportedTargets, 32) && data.supportedTargets.some(isTarget));
   const policy = data.generationPolicy;
   ensure(object(policy) && policy.scope === "user" && policy.maxConcurrent === 1 && list(policy.windows, 8)
@@ -50,7 +96,7 @@ export function capabilities(data) {
 export function catalog(data, kind) {
   bounded(data);
   ensure(data?.contractVersion === 1 && data.status === "ok" && data.generatorKind === kind
-    && string(data.catalogVersion) && data.labelLanguage === "fr" && object(data.choices) && object(data.constraints));
+    && string(data.catalogVersion) && (data.targetRange === undefined || validRange(data.targetRange)) && /^[a-z]{2,3}$/.test(data.labelLanguage) && object(data.choices) && object(data.constraints));
   ensure(exact(data.defaults, OPTION_FIELDS[kind]) && OPTION_FIELDS[kind].every(field => Object.hasOwn(data.defaults, field)));
   for (const field of OPTION_FIELDS[kind].filter(field => field !== "includeSecret")) {
     const choices = data.choices[field];
@@ -190,7 +236,7 @@ export function generation(data, request, kind, sanitize = sanitizeHtml) {
   bounded(data);
   ensure(data?.contractVersion === 1 && data.status === "generated" && data.generatorKind === kind
     && data.requestId === request.requestId && uuid.test(data.resultId) && data.catalogVersion === request.catalogVersion
-    && string(data.generatorVersion) && isTarget(data.target) && object(data.requestedOptions) && object(data.resolvedOptions)
+    && string(data.generatorVersion) && isTarget(data.target) && (data.targetRange === undefined || validRange(data.targetRange)) && object(data.requestedOptions) && object(data.resolvedOptions)
     && exact(data.requestedOptions, OPTION_FIELDS[kind]) && exact(data.resolvedOptions, OPTION_FIELDS[kind])
     && OPTION_FIELDS[kind].every(field => data.requestedOptions[field] === request.options[field]
       && typeof data.resolvedOptions[field] === typeof request.options[field])

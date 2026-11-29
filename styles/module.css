@@ -8,13 +8,51 @@
   --jn-surface: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
   --jn-surface-strong: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
   --jn-radius: 6px;
+  /* The error colour mixed with the text colour, so it stays legible on dark and light backgrounds. */
+  --jn-danger: color-mix(in srgb, var(--color-level-error) 65%, var(--color-text-primary));
+  /* The label column of every « a label, then its field » row, so the fields start at the same place in every window. */
+  --jn-label-col: minmax(7rem, 12rem);
 }
 
 /* Window frame: content scrolls, the footer stays. Container queries follow the window, not the screen. */
 .jdr-ninja .jn-layout { display: flex; flex-direction: column; gap: 0.75rem; height: 100%; min-height: 0; container-type: inline-size; }
 .jdr-ninja .jn-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; }
-.jdr-ninja .jn-footer { flex: none; display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding-block-start: 0.75rem; border-block-start: 1px solid var(--jn-line); }
-.jdr-ninja .jn-footer > button { flex: 1 1 0; min-width: max-content; }
+/* The footer: the one primary button first, then the others, each at its natural width (they never stretch to fill it). */
+.jdr-ninja .jn-footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0; padding-block-start: 0.75rem; border-block-start: 1px solid var(--jn-line); }
+.jdr-ninja .jn-footer > button { flex: none; width: auto; min-width: 0; margin: 0; }
+/* A line of the footer that says what the primary button will do or what is happening: it takes the room, buttons keep theirs. */
+.jdr-ninja .jn-footer > .jn-footer-note { flex: 1 1 12rem; min-width: 0; margin: 0; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.jdr-ninja .jn-footer > .jn-footer-note + button { margin-inline-start: auto; }
+.jdr-ninja .jn-footer > .jn-footer-spacer { flex: 1 1 0; min-width: 0; }
+/*
+ * A neutral quiet button: no box at rest, the text colour on hover, never red (`jn-quiet` is for destructive actions).
+ * `jn-plain` is the name; the generators, the map import and the fold toggles keep their older class names, same look.
+ */
+.jdr-ninja button:is(.jn-plain, .jn-creature-quiet, .jn-maps-quiet, .jn-fold-toggle) { flex: none; width: auto; min-width: 0; background: transparent; border-color: transparent; box-shadow: none; color: var(--color-text-secondary); }
+.jdr-ninja button:is(.jn-plain, .jn-creature-quiet, .jn-maps-quiet, .jn-fold-toggle):is(:hover, :focus-visible):not(:disabled) { color: var(--color-text-primary); background: var(--jn-surface-strong); }
+.jdr-ninja button:is(.jn-plain, .jn-creature-quiet, .jn-maps-quiet, .jn-fold-toggle):disabled { opacity: 0.5; }
+/* A link drawn as a button element (it runs an action of the window): the look of a link, never a box. */
+.jdr-ninja button.jn-link { flex: none; width: auto; height: auto; min-height: 0; padding: 0; margin: 0; background: transparent; border: none; box-shadow: none;
+  color: var(--color-text-link, var(--color-level-info)); text-decoration: underline; cursor: pointer; }
+.jdr-ninja button.jn-link:is(:hover, :focus-visible) { text-decoration-thickness: 2px; }
+.jdr-ninja button.jn-link > i { margin-inline-start: 0.25rem; }
+
+/*
+ * A fold: a quiet line, its words, then a chevron that turns when it opens. One look in every window, whether the fold is
+ * a <details> (advanced options, the connection address, the generators' options and rules, the other article types) or a
+ * button that shows a block (`jn-fold-toggle`: syntax help, script sample, « Modifier »).
+ */
+.jdr-ninja details:is(.jn-advanced, .jn-fold, .jn-creature-advanced, .jn-creature-rules, .jn-more-types) > summary {
+  display: flex; align-items: center; gap: 0.4rem; width: max-content; max-width: 100%; cursor: pointer; list-style: none;
+  font-weight: 400; color: var(--color-text-secondary); }
+.jdr-ninja details:is(.jn-advanced, .jn-fold, .jn-creature-advanced, .jn-creature-rules, .jn-more-types) > summary::-webkit-details-marker { display: none; }
+.jdr-ninja details:is(.jn-advanced, .jn-fold, .jn-creature-advanced, .jn-creature-rules, .jn-more-types) > summary:hover { color: var(--color-text-primary); }
+.jdr-ninja details:is(.jn-advanced, .jn-fold, .jn-creature-advanced, .jn-creature-rules, .jn-more-types) > summary:focus-visible { outline: 2px solid var(--color-level-info); outline-offset: 2px; border-radius: 2px; }
+.jdr-ninja details:is(.jn-advanced, .jn-fold, .jn-creature-advanced, .jn-creature-rules, .jn-more-types)[open] > summary { margin-block-end: 0.5rem; }
+.jdr-ninja .jn-chevron { flex: none; margin: 0; font-size: 0.85em; transition: transform 0.15s; }
+.jdr-ninja details[open] > summary .jn-chevron, .jdr-ninja button[aria-expanded="true"] > .jn-chevron { transform: rotate(90deg); }
+.jdr-ninja button.jn-fold-toggle { display: inline-flex; align-items: center; gap: 0.4rem; }
+@media (prefers-reduced-motion: reduce) { .jdr-ninja .jn-chevron { transition: none; } }
 
 /* Sections replace nested fieldsets: a title, some space and a light rule between two sections. */
 .jdr-ninja .jn-section { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
@@ -40,7 +78,7 @@
 
 /* Buttons: `button.bright` (Foundry) is the one primary action; destructive actions use the error colour. */
 /* The error colour is mixed with the text colour, so it stays legible on dark and light backgrounds. */
-.jdr-ninja button.jn-danger { --jn-danger: color-mix(in srgb, var(--color-level-error) 65%, var(--color-text-primary));
+.jdr-ninja button.jn-danger {
   color: var(--jn-danger); border-color: color-mix(in srgb, var(--jn-danger) 60%, transparent); }
 .jdr-ninja button.jn-danger:is(:hover, :focus-visible):not(:disabled) { background: color-mix(in srgb, var(--color-level-error) 16%, transparent); }
 .jdr-ninja button.jn-danger:disabled { opacity: 0.5; }
@@ -49,10 +87,51 @@
   --button-background-color: var(--color-warm-1); --button-border-color: var(--color-cool-5); --button-text-color: var(--color-cool-5);
   --button-hover-background-color: color-mix(in srgb, var(--color-warm-1) 85%, var(--color-text-primary));
   --button-hover-border-color: var(--color-cool-5); --button-hover-text-color: var(--color-cool-5); }
+/*
+ * A destructive action is never the loudest control: a quiet button (an icon with a hint, or an entry of a « ⋮ » menu) with
+ * no red at rest, which takes the error colour on hover and focus only. It keeps its confirmation.
+ */
+.jdr-ninja button.jn-quiet { background: transparent; border-color: transparent; box-shadow: none; color: var(--color-text-secondary); }
+.jdr-ninja button.jn-quiet:is(:hover, :focus-visible):not(:disabled) { color: var(--jn-danger); background: color-mix(in srgb, var(--color-level-error) 16%, transparent); }
+.jdr-ninja button.jn-quiet:disabled { opacity: 0.5; }
 .jdr-ninja button.jn-icon-button { flex: none; width: var(--input-height, 2rem); min-width: 0; padding: 0; display: inline-grid; place-items: center; }
 .jdr-ninja button.jn-icon-button > i { margin: 0; }
 .jdr-ninja .jn-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .jdr-ninja .jn-toolbar > button:not(.jn-icon-button) { flex: none; width: auto; }
+
+/*
+ * List rows are not cards: a rule between two rows and a fill on the selected one, never a box around a row. A reason sits
+ * under the row it is about (`.jn-row-reason`), not in a dialog or a tooltip.
+ */
+.jdr-ninja .jn-rows { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.jdr-ninja .jn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; min-width: 0; padding: 0.5rem 0.25rem;
+  background: transparent; border: none; border-radius: 0; }
+.jdr-ninja .jn-row + .jn-row { border-block-start: 1px solid var(--jn-line); }
+.jdr-ninja .jn-row:is([aria-selected="true"], .is-selected) { background: var(--jn-surface-strong); }
+.jdr-ninja .jn-row[hidden] { display: none; }
+.jdr-ninja .jn-row-reason { flex: 1 1 100%; margin: 0; font-size: var(--font-size-12, 0.8rem); line-height: 1.35; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+/* A long name is cut with an ellipsis, never wrapped into the next column. */
+.jdr-ninja .jn-row-name { flex: 1 1 8rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* « A label, then its field »: one grid for every window (`--jn-label-col`), a rule between two rows from `.jn-row`,
+   which this block follows so that its grid wins over the row's flex line. */
+.jdr-ninja :is(.jn-kv, .jn-key-row, .jn-creature-kv, .jn-maps-kv) { display: grid; grid-template-columns: var(--jn-label-col) minmax(0, 1fr); align-items: center; gap: 0.25rem 0.75rem; flex-wrap: nowrap; padding-inline: 0; }
+.jdr-ninja :is(.jn-kv, .jn-key-row, .jn-creature-kv, .jn-maps-kv) > :is(input, select) { width: 100%; min-width: 0; }
+@container (max-width: 420px) { .jdr-ninja :is(.jn-kv, .jn-key-row, .jn-creature-kv, .jn-maps-kv) { grid-template-columns: minmax(0, 1fr); } }
+
+/* The « ⋮ » menu (partial menu.hbs, scripts/ui/menu.js): a button and a small list under it, closed by default. */
+.jdr-ninja .jn-menu-wrap { position: relative; display: inline-flex; flex: none; }
+.jdr-ninja .jn-menu { position: absolute; inset-block-start: 100%; inset-inline-end: 0; z-index: 20; display: flex; flex-direction: column;
+  min-width: 12rem; max-width: 20rem; margin: 0.15rem 0 0; padding: 0.25rem; list-style: none;
+  background: var(--context-menu-background, var(--background, var(--color-cool-5))); border: 1px solid var(--jn-line); border-radius: var(--jn-radius);
+  box-shadow: 0 4px 12px color-mix(in srgb, black 35%, transparent); }
+.jdr-ninja .jn-menu[hidden] { display: none; }
+/* A menu inside a footer opens upward: the footer is the bottom of the window, so its edge would cut a menu opening down. */
+.jdr-ninja .jn-footer .jn-menu { inset-block-start: auto; inset-block-end: 100%; margin: 0 0 0.15rem; }
+.jdr-ninja .jn-menu li { display: block; margin: 0; }
+.jdr-ninja button.jn-menu-item { display: flex; align-items: center; gap: 0.5rem; width: 100%; justify-content: flex-start; text-align: start;
+  height: auto; min-height: var(--input-height, 2rem); padding: 0.2rem 0.6rem; background: transparent; border-color: transparent; box-shadow: none; }
+.jdr-ninja button.jn-menu-item:is(:hover, :focus-visible):not(:disabled) { background: var(--jn-surface-strong); }
+.jdr-ninja button.jn-menu-item > i { flex: none; width: 1.1em; text-align: center; margin: 0; }
 
 .jdr-ninja .jn-info { flex: none; color: var(--color-text-subtle); cursor: help; margin-inline-start: 0.25rem; }
 .jdr-ninja .jn-info:focus-visible { outline: 2px solid var(--color-level-info); outline-offset: 2px; border-radius: 50%; }

@@ -4,9 +4,8 @@
 .jdr-ninja .jn-variables .jn-sr-only, .jdr-ninja .jn-variables .notice[role="status"]:empty {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Header: scope tabs with the write state, then the controller of the world variables on one compact line. */
-.jdr-ninja .jn-variable-controller > strong { overflow-wrap: anywhere; }
-.jdr-ninja .jn-variable-controller select { flex: 0 1 14rem; width: auto; min-width: 8rem; }
+/* One bar: the scope tabs and the write state on the left, the kind tabs on the right. */
+.jdr-ninja .jn-variable-bar > .jn-tabs:last-child { margin-inline-start: auto; }
 
 /* Records on the left, editor on the right; one column when the window is narrow. */
 .jdr-ninja .jn-variable-columns { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(18rem, 2fr); gap: 1.25rem; align-items: start; min-height: 0; }
@@ -15,22 +14,26 @@
 .jdr-ninja .jn-variable-editor { gap: 1rem; }
 .jdr-ninja .jn-variable-search { flex-wrap: nowrap; }
 .jdr-ninja .jn-variable-search > label.search { flex: 1 1 6rem; min-width: 0; }
-.jdr-ninja .jn-variable-list { display: flex; flex-direction: column; gap: 0.4rem; }
 
-/* A record is a card-button: the selected one carries an accent bar on its left edge, a stronger surface and a bold name. */
-.jdr-ninja .jn-variable-row { position: relative; height: auto; min-height: 0; align-items: stretch; justify-content: flex-start; gap: 0.15rem;
-  padding: 0.5rem 0.75rem 0.5rem 1.1rem; text-align: start; white-space: normal; overflow-wrap: anywhere; color: var(--color-text-primary); }
-.jdr-ninja .jn-variable-row::before { content: ""; position: absolute; inset-block: 0.45rem; inset-inline-start: 0.45rem; width: 4px; border-radius: 2px; background: transparent; }
-.jdr-ninja .jn-variable-row:hover { background: var(--jn-surface-strong); color: var(--color-text-primary); }
-.jdr-ninja .jn-variable-row:focus-visible { outline: 2px solid var(--color-level-info); outline-offset: 1px; box-shadow: none; }
-.jdr-ninja .jn-variable-row[aria-pressed="true"] { background: var(--jn-surface-strong); border-color: color-mix(in srgb, var(--jn-accent) 55%, transparent); }
-.jdr-ninja .jn-variable-row[aria-pressed="true"]::before { background: var(--jn-accent); }
-.jdr-ninja .jn-variable-row[aria-pressed="true"] strong { color: var(--color-text-emphatic, var(--color-text-primary)); }
-.jdr-ninja .jn-variable-row__main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.75rem; }
+/* A record is a row: a rule between rows and a fill on the selected one (shared .jn-rows / .jn-row), no card and no side bar. */
+.jdr-ninja .jn-variable-row { padding: 0; }
+.jdr-ninja button.jn-variable-select { flex: 1 1 100%; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0.15rem;
+  width: 100%; height: auto; min-height: 0; margin: 0; padding: 0.4rem 0.5rem; text-align: start; white-space: normal; overflow-wrap: anywhere;
+  background: transparent; border: none; box-shadow: none; color: var(--color-text-primary); }
+.jdr-ninja button.jn-variable-select:hover { background: var(--jn-surface); }
+.jdr-ninja .jn-variable-row.is-selected button.jn-variable-select:hover { background: transparent; }
+.jdr-ninja button.jn-variable-select:focus-visible { outline: 2px solid var(--color-level-info); outline-offset: -2px; box-shadow: none; }
+.jdr-ninja .jn-variable-row.is-selected strong { color: var(--color-text-emphatic, var(--color-text-primary)); }
+.jdr-ninja .jn-variable-row__main { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 0.1rem 0.75rem; min-width: 0; }
 .jdr-ninja .jn-variable-row__main > strong { min-width: 0; }
-.jdr-ninja .jn-variable-value { margin-inline-start: auto; min-width: 0; text-align: end; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.jdr-ninja .jn-variable-value { margin-inline-start: auto; flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 .jdr-ninja .jn-variable-row small { font-size: var(--font-size-12, 0.8rem); }
-@media (forced-colors: active) { .jdr-ninja .jn-variable-row[aria-pressed="true"] { outline: 2px solid Highlight; } }
+@media (forced-colors: active) { .jdr-ninja .jn-variable-row.is-selected { outline: 2px solid Highlight; } }
+
+/* A fold (syntax help, script sample) is the shared `jn-fold-toggle` of module.css. */
+
+/* The footer's « ⋮ » menu sits at the end and opens upward, since the footer is the bottom of the window. */
+.jdr-ninja .jn-variables .jn-footer > .jn-menu-wrap { margin-inline-start: auto; }
 
 /* Editor: stacked groups, tight labels, and cards for each value or list entry. */
 .jdr-ninja .jn-variable-editor .jn-grid-2 { row-gap: 0.75rem; }
@@ -51,7 +54,8 @@
 .jdr-ninja .jn-variable-insert > select, .jdr-ninja .jn-variable-apply > select { flex: 1 1 10rem; width: auto; min-width: 0; }
 .jdr-ninja .jn-variable-amount { display: flex; align-items: center; gap: 0.4rem; font-weight: bold; color: var(--color-form-label); }
 .jdr-ninja .jn-variable-amount > input { width: 6rem; }
-.jdr-ninja .jn-variable-deps { display: flex; align-items: baseline; gap: 0.4rem; margin: 0; font-size: var(--font-size-12, 0.8rem); }
+.jdr-ninja .jn-variable-deps { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.4rem; margin: 0; font-size: var(--font-size-12, 0.8rem); }
+.jdr-ninja .jn-variable-current { color: var(--color-text-primary); font-size: var(--font-size-14, 0.9rem); overflow-wrap: anywhere; }
 .jdr-ninja .jn-variable-empty { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
 
 /* Macro picker, arguments table and code sample. */
@@ -66,15 +70,12 @@
 .jdr-ninja .jn-arguments .jn-arguments__required { width: 5.5rem; text-align: center; }
 .jdr-ninja .jn-arguments .jn-arguments__actions { width: 3rem; text-align: end; }
 .jdr-ninja .jn-arguments td input:not([type="checkbox"]), .jdr-ninja .jn-arguments td select { width: 100%; min-width: 0; }
-.jdr-ninja .jn-arguments div.jn-arguments__default { display: flex; align-items: center; gap: 0.4rem; }
-.jdr-ninja .jn-arguments div.jn-arguments__default > input[type="checkbox"] { flex: none; }
 @container (max-width: 560px) {
   .jdr-ninja .jn-arguments .jn-arguments__name { width: 25%; }
   .jdr-ninja .jn-arguments .jn-arguments__type { width: 23%; }
   .jdr-ninja .jn-arguments .jn-arguments__actions { width: 2.75rem; }
 }
-/* No default is declared while the box is unchecked: the field stays editable but reads as unused. */
-.jdr-ninja .jn-arguments tr:has([data-arg-field="hasDefault"]:not(:checked)) [data-arg-field="default"] { opacity: 0.5; }
+.jdr-ninja .jn-variables .jn-fold-body { display: flex; flex-direction: column; gap: 0.5rem; }
 .jdr-ninja .jn-variables pre.jn-code { margin: 0; padding: 0.6rem 0.75rem; overflow: auto; white-space: pre-wrap;
   background: var(--jn-surface); border: 1px solid var(--jn-line); border-radius: var(--jn-radius); }
 /* Core styles inline code as a no-wrap chip: a code sample keeps its lines and wraps inside the window. */

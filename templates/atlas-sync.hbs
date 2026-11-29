@@ -1,156 +1,61 @@
-<div class="standard-form jn-layout jn-atlas">
-  {{#if guardMessage}}
-    <div class="jn-scroll">
-      <p class="notice notice-warning">
-        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {{guardMessage}}
-      </p>
+{{!-- The all-in-one Atlas sync window (mocks S1 to S11). `stage` picks the screen; the lists live in templates/atlas-sync/. --}}
+<div class="standard-form jn-layout jn-atlas" data-stage="{{stage}}" aria-busy="{{#if busy}}true{{else}}false{{/if}}">
+  {{#if bar}}
+    <header class="jn-atlas-bar">
+      <span class="jn-pill jn-pill--{{bar.pill.level}}" role="status"><i class="fa-solid {{bar.pill.icon}}" aria-hidden="true"></i> {{bar.pill.label}}</span>
+      {{#if bar.account}}<span class="jn-muted jn-atlas-account">{{bar.account}}</span>{{/if}}
+      {{#if bar.worldName}}<span class="jn-muted">{{bar.worldName}}</span>{{/if}}
+      {{#if bar.worlds}}
+        <select class="jn-atlas-pick" data-control="world" aria-label="{{localize "JDRNINJA.sync.header.pickWorld"}}" {{#if busy}}disabled{{/if}}>
+          {{#if bar.worlds.placeholder}}<option value="">{{bar.worlds.placeholder}}</option>{{/if}}
+          {{#each bar.worlds.options}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+        </select>
+      {{/if}}
+      {{#if bar.campaign}}
+        <select class="jn-atlas-pick" data-control="campaign" aria-label="{{localize "JDRNINJA.atlas.app.campaign"}}" {{#if busy}}disabled{{/if}}>
+          <option value="">{{bar.campaign.placeholder}}</option>
+          {{#each bar.campaign.options}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+        </select>
+      {{/if}}
+      {{#if bar.lastSync}}<span class="jn-muted jn-small jn-atlas-last">{{bar.lastSync}}</span>{{/if}}
+      {{#if bar.refresh}}
+        <button type="button" class="jn-icon-button jn-plain jn-atlas-refresh" data-action="refresh" aria-label="{{localize "JDRNINJA.atlas.app.refresh"}}" data-tooltip="{{localize "JDRNINJA.atlas.app.refresh"}}" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
+      {{/if}}
+    </header>
+  {{/if}}
+  {{#if notice}}<p class="notice notice-{{notice.level}}" role="status">{{notice.text}}</p>{{/if}}
+
+  {{#if is.main}}
+    <div class="jn-cols">
+      <nav class="jn-rail" aria-label="{{localize "JDRNINJA.sync.title"}}">
+        {{#each rail}}
+          <button type="button" class="jn-rail-item{{#if current}} is-current{{/if}}" data-action="section" data-section="{{section}}" {{#if current}}aria-current="page"{{/if}}>
+            <span>{{label}}</span><span class="jn-rail-count">{{count}}</span>
+          </button>
+        {{/each}}
+      </nav>
+      <section class="jn-pane" data-section="{{section}}">
+        {{#if todo}}{{> "modules/jdr-ninja/templates/atlas-sync/todo.hbs"}}{{/if}}
+        {{#if characters}}{{> "modules/jdr-ninja/templates/atlas-sync/characters.hbs"}}{{/if}}
+        {{#if articles}}{{> "modules/jdr-ninja/templates/atlas-sync/articles.hbs"}}{{/if}}
+        {{#if queue}}{{> "modules/jdr-ninja/templates/atlas-sync/queue.hbs"}}{{/if}}
+        {{#if opt}}{{> "modules/jdr-ninja/templates/atlas-sync/options.hbs"}}{{/if}}
+      </section>
     </div>
   {{else}}
-    <header class="jn-atlas-header">
-      {{#if connection}}
-        <span class="jn-pill jn-pill--{{connection.level}}">
-          <i class="fa-solid {{connection.icon}}" aria-hidden="true"></i> {{connection.label}}
-        </span>
-      {{/if}}
-      {{#if connected}}<span class="jn-atlas-world">{{worldName}}</span>{{/if}}
-      <span class="jn-muted jn-atlas-system">{{systemLabel}}</span>
-      <button type="button" class="jn-icon-button jn-atlas-refresh" data-action="refresh" {{#if busy}}disabled{{/if}}
-              aria-label="{{localize "JDRNINJA.atlas.app.refresh"}}" data-tooltip="{{localize "JDRNINJA.atlas.app.refresh"}}">
-        <i class="fa-solid fa-rotate" aria-hidden="true"></i>
-      </button>
-    </header>
+    {{> "modules/jdr-ninja/templates/atlas-sync/stages.hbs"}}
+  {{/if}}
 
-    <div class="jn-grid-2 jn-atlas-controls">
-      <div class="form-group">
-        <label for="jdr-ninja-atlas-campaign">{{localize "JDRNINJA.atlas.app.campaign"}}</label>
-        <div class="form-fields">
-          <select id="jdr-ninja-atlas-campaign" data-control="campaign" {{#if busy}}disabled{{/if}} {{#unless connected}}disabled{{/unless}}>
-            <option value="">{{localize "JDRNINJA.atlas.app.pickCampaign"}}</option>
-            {{#each campaigns}}
-              <option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.name}} ({{this.count}})</option>
-            {{/each}}
-          </select>
-        </div>
-      </div>
-      <div class="form-group jn-check">
-        <div class="form-fields">
-          <input id="jdr-ninja-atlas-claimable" type="checkbox" data-control="claimable" {{#if busy}}disabled{{/if}} {{#if markClaimable}}checked{{/if}}>
-        </div>
-        <label for="jdr-ninja-atlas-claimable">{{localize "JDRNINJA.atlas.app.createClaimable"}}</label>
-      </div>
-    </div>
-
-    {{#if error}}
-      <p class="notice notice-warning">{{error}}</p>
-    {{/if}}
-    {{#if connected}}
-      {{#unless tierAllowed}}
-        <p class="notice notice-info">{{localize "JDRNINJA.atlas.status.TIER_REQUIRED"}}</p>
-      {{/unless}}
-    {{/if}}
-
-    {{#unless loading}}
-      <div class="jn-toolbar jn-atlas-filters">
-        <label class="search jn-atlas-search">
-          <span class="jn-sr-only">{{localize "JDRNINJA.atlas.filter.search"}}</span>
-          <input type="search" data-control="search" value="{{filters.query}}" placeholder="{{localize "JDRNINJA.atlas.filter.search"}}">
-        </label>
-        <select data-control="scope" aria-label="{{localize "JDRNINJA.atlas.filter.scope.label"}}">
-          {{#each filters.scopes}}
-            <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
-          {{/each}}
-        </select>
-        {{#if filters.folders.length}}
-          <select data-control="folder" aria-label="{{localize "JDRNINJA.atlas.filter.folder"}}">
-            {{#each filters.folders}}
-              <option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
-            {{/each}}
-          </select>
-        {{/if}}
-      </div>
-    {{/unless}}
-
-    <div class="jn-scroll" aria-busy="{{#if loading}}true{{else}}false{{/if}}">
-      {{#unless loading}}
-        <ul class="jn-atlas-rows">
-          {{#each rows}}
-            <li class="jn-card jn-atlas-row" data-actor-id="{{this.actorId}}" data-search="{{this.search}}"
-                data-scope="{{this.scope}}" data-folder="{{this.folder}}" data-linked="{{#if this.linked}}true{{else}}false{{/if}}"
-                {{#if this.hidden}}hidden{{/if}}>
-              <img class="jn-atlas-avatar" src="{{this.img}}" alt="" width="40" height="40">
-              <div class="jn-atlas-row-main">
-                <span class="jn-atlas-row-name">{{this.name}}</span>
-                <div class="jn-atlas-row-status">
-                  <span class="jn-pill jn-pill--{{this.status.level}}">
-                    <i class="fa-solid {{this.status.icon}}" aria-hidden="true"></i> {{this.status.label}}
-                  </span>
-                  {{#if this.syncedLabel}}<span class="jn-muted">{{this.syncedLabel}}</span>{{/if}}
-                </div>
-                {{#if this.target}}
-                  <div class="jn-atlas-row-target">
-                    <span class="jn-sr-only">{{localize "JDRNINJA.atlas.target.linkedTo"}}</span>
-                    <i class="fa-solid fa-book-open" aria-hidden="true"></i>
-                    <span class="jn-atlas-target-name">{{this.target.name}}</span>
-                    <span class="jn-muted">· {{this.target.campaignName}}</span>
-                    {{#if this.target.publicUrl}}
-                      <a class="jn-icon-link" href="{{this.target.publicUrl}}" target="_blank" rel="noopener noreferrer"
-                         aria-label="{{localize "JDRNINJA.atlas.target.openPublic"}}" data-tooltip="{{localize "JDRNINJA.atlas.target.openPublic"}}">
-                        <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
-                      </a>
-                    {{/if}}
-                    {{#if this.target.workshopUrl}}
-                      <a class="jn-icon-link" href="{{this.target.workshopUrl}}" target="_blank" rel="noopener noreferrer"
-                         aria-label="{{localize "JDRNINJA.atlas.target.openWorkshop"}}" data-tooltip="{{localize "JDRNINJA.atlas.target.openWorkshop"}}">
-                        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
-                      </a>
-                    {{/if}}
-                  </div>
-                {{/if}}
-                {{#each this.warnings}}
-                  <p class="notice notice-{{this.level}}">
-                    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {{this.text}}
-                  </p>
-                {{/each}}
-                {{#if this.error}}
-                  <p class="notice notice-{{this.errorLevel}}">
-                    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {{this.error}}
-                  </p>
-                {{/if}}
-              </div>
-              <div class="jn-toolbar jn-atlas-row-actions">
-                {{#if this.linked}}
-                  <button type="button" class="jn-icon-button" data-action="sync" {{#unless ../canWrite}}disabled{{/unless}}
-                          aria-label="{{localize "JDRNINJA.atlas.row.sync"}}" data-tooltip="{{localize "JDRNINJA.atlas.row.sync"}}">
-                    <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
-                  </button>
-                  <button type="button" class="jn-danger" data-action="unlink" {{#if ../busy}}disabled{{/if}}>
-                    <i class="fa-solid fa-link-slash" aria-hidden="true"></i> {{localize "JDRNINJA.atlas.row.unlink"}}
-                  </button>
-                {{else}}
-                  <button type="button" data-action="create"
-                          {{#unless ../canWrite}}disabled{{/unless}} {{#unless ../hasCampaign}}disabled{{/unless}}>
-                    <i class="fa-solid fa-plus" aria-hidden="true"></i> {{localize "JDRNINJA.atlas.row.create"}}
-                  </button>
-                  <button type="button" data-action="link" {{#unless ../canWrite}}disabled{{/unless}}
-                          {{#unless ../hasCampaign}}disabled{{/unless}}>
-                    <i class="fa-solid fa-link" aria-hidden="true"></i> {{localize "JDRNINJA.atlas.row.link"}}
-                  </button>
-                {{/if}}
-              </div>
-            </li>
-          {{/each}}
-        </ul>
-        <p class="jn-muted" data-filter-empty {{#unless filteredEmpty}}hidden{{/unless}}>{{localize "JDRNINJA.atlas.filter.empty"}}</p>
-      {{/unless}}
-    </div>
-
+  {{#if footer}}
     <footer class="form-footer jn-footer">
-      <button type="button" class="bright" data-action="syncAll" {{#unless canWrite}}disabled{{/unless}}>
-        <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
-        <span data-sync-label="all" {{#if filtersActive}}hidden{{/if}}>{{localize "JDRNINJA.atlas.app.syncAll"}}</span>
-        <span data-sync-label="shown" {{#unless filtersActive}}hidden{{/unless}}>{{localize "JDRNINJA.atlas.app.syncShown"}}</span>
-        (<span data-sync-count>{{syncCount}}</span>)
-      </button>
+      {{#if footer.progress}}<span class="jn-footer-note" role="status">{{footer.progress}}</span>
+      {{else if footer.note}}<span class="jn-footer-note" role="status">{{footer.note}}</span>
+      {{else}}<span class="jn-footer-spacer"></span>{{/if}}
+      {{#if footer.primary}}
+        <button type="button" class="bright" data-action="{{footer.primary.action}}" {{#if footer.primary.disabled}}disabled{{/if}}>{{footer.primary.label}}</button>
+      {{/if}}
+      {{#if footer.retry}}<button type="button" class="bright" data-action="{{footer.retry.action}}"><i class="fa-solid fa-rotate" aria-hidden="true"></i> {{footer.retry.label}}</button>{{/if}}
+      {{#if footer.cancel}}<button type="button" data-action="{{footer.cancel.action}}">{{footer.cancel.label}}</button>{{/if}}
     </footer>
   {{/if}}
 </div>
