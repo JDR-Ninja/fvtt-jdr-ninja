@@ -622,7 +622,6 @@
   "JDRNINJA.sync.warn.imageDropped": "Die Bilder dieses Journals werden nicht gesendet.",
   "JDRNINJA.sync.warn.mediaDropped": "Die Videos, Audiodateien und eingebetteten Inhalte dieses Journals werden nicht gesendet.",
   "JDRNINJA.sync.refusal.secretNotAllowed": "Dieses Journal enthält einen geheimen Abschnitt. Aktivieren Sie in den Optionen „Geheimnisse einbeziehen“ oder entfernen Sie den Abschnitt.",
-  "JDRNINJA.sync.refusal.factBoxTitleMissing": "Ein Steckbrief dieses Journals hat keinen Titel mehr. Geben Sie ihm wieder einen Titel.",
   "JDRNINJA.sync.refusal.factBoxEmpty": "Ein Steckbrief dieses Journals hat keine Zeile mehr. Fügen Sie eine Zeile hinzu oder löschen Sie den Steckbrief.",
   "JDRNINJA.sync.refusal.factBoxTooLong": "Ein Steckbrief dieses Journals überschreitet die zulässige Größe (24 Zeilen, 80 Zeichen pro Bezeichnung, 300 pro Wert).",
   "JDRNINJA.sync.refusal.boxInBox": "Ein Kasten enthält einen weiteren Kasten. Verschieben Sie den inneren Kasten nach außen.",

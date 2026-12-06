@@ -365,8 +365,9 @@ function factBox(el, st) {
   const children = kids(el);
   const find = name => children.find(child => isElement(child) && tagOf(child) === "p" && hasClass(child, name));
   const titleEl = find("atlas-factbox-title");
-  const titleNodes = titleEl ? readTitle(titleEl, st) : null;
-  if (!titleNodes) throw new Refusal(REFUSAL.factBoxTitleMissing);
+  // The site saves a fact box with an empty title (its page simply shows none), so an empty or missing title reads
+  // as an empty title, never as a refusal: a journal received with one must read back as the same article.
+  const titleNodes = (titleEl ? readTitle(titleEl, st) : null) ?? [];
   const subtitleEl = find("atlas-factbox-subtitle");
   const subtitleNodes = subtitleEl ? flattenInline(readInlineList(kids(subtitleEl), st).nodes) : null;
   const rows = [];
@@ -390,7 +391,7 @@ function factBox(el, st) {
   if (variant !== DEFAULTS.factBoxVariant) attrs.variant = variant;
   if (iconOf(el)) attrs.icon = iconOf(el);
   const field = (type, nodes) => (nodes.length ? { type, content: nodes } : { type });
-  const content = [{ type: "atlasFactBoxTitle", content: titleNodes }];
+  const content = [field("atlasFactBoxTitle", titleNodes)];
   if (subtitleText) content.push({ type: "atlasFactBoxSubtitle", content: subtitleNodes });
   for (const row of rows) {
     content.push({ type: "atlasFactBoxRow", content: [field("atlasFactBoxLabel", row.label), field("atlasFactBoxValue", row.value)] });

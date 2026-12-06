@@ -622,7 +622,6 @@
   "JDRNINJA.sync.warn.imageDropped": "Le immagini di questo diario non verranno inviate.",
   "JDRNINJA.sync.warn.mediaDropped": "I video, i suoni e i contenuti incorporati di questo diario non verranno inviati.",
   "JDRNINJA.sync.refusal.secretNotAllowed": "Questo diario contiene una sezione segreta. Attivi «Includi i segreti» nelle opzioni, oppure rimuova la sezione.",
-  "JDRNINJA.sync.refusal.factBoxTitleMissing": "Una scheda di questo diario non ha più un titolo. Assegni di nuovo un titolo alla scheda.",
   "JDRNINJA.sync.refusal.factBoxEmpty": "Una scheda di questo diario non ha più alcuna riga. Aggiunga una riga o elimini la scheda.",
   "JDRNINJA.sync.refusal.factBoxTooLong": "Una scheda di questo diario supera la dimensione consentita (24 righe, 80 caratteri per etichetta, 300 per valore).",
   "JDRNINJA.sync.refusal.boxInBox": "Un riquadro ne contiene un altro. Sposti fuori il riquadro interno.",

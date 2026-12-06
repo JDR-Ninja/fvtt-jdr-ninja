@@ -31,9 +31,19 @@ const LOCAL_ACTIONS = new Set([ACTION.unlink, ACTION.deleteJournal, ACTION.exclu
 const RECEIVE_ACTIONS = new Set([ACTION.receive, ACTION.keepSite, ACTION.receiveAgain]);
 const SEND_ACTIONS = new Set([ACTION.send, ACTION.keepFoundry]);
 
-/** A package that cannot be read, or that is not for this world. */
+/** A package that cannot be read, or that is not for this world. `cause` is the error underneath (a failed download, a Foundry write). */
 export class PackageError extends Error {
-  constructor(code, detail) { super(detail ? `${code}: ${detail}` : code); this.name = "PackageError"; this.code = code; }
+  constructor(code, detail, cause) {
+    super(detail ? `${code}: ${detail}` : code, cause === undefined ? undefined : { cause });
+    this.name = "PackageError"; this.code = code; this.detail = detail ?? null;
+  }
+}
+
+/** What went wrong underneath a package failure, in one short line for the diagnostic report (null when nothing more is known). */
+export function packageFailureDetail(error) {
+  const text = error instanceof PackageError ? error.detail : error?.message;
+  const line = String(text ?? "").replace(/\s+/g, " ").trim();
+  return line ? line.slice(0, 200) : null;
 }
 
 /** Splits streamed text chunks into lines. */
@@ -674,7 +684,10 @@ export function createSyncEngine({ adapter, api = AtlasApi, sleep = waitFor, now
           await finishJob({ state: "done", count: applied.created + applied.updated, done: applied.created + applied.updated + applied.linked, total: body.package?.articleCount ?? applied.total });
         } catch (error) {
           const code = error instanceof PackageError ? error.code : SITE_STATUS.PACKAGE_UNREADABLE;
-          remember({ code });
+          // The window's sentence stays short; the console and the diagnostic report keep the real cause (a blocked
+          // download, a journal Foundry refused to create, ...), which the sentence alone cannot tell apart.
+          console.error(`jdr-ninja | Atlas sync: the package of job ${jobId} could not be read into journals (${code})`, error);
+          remember({ code, detail: packageFailureDetail(error) });
           // What was received stays; the job id stays saved so « Réessayer » reads the package again and resumes.
           setJob({ state: JOB_STATE.failed, failure: { code }, error: code, resumable: true });
           if (!adapter.windowOpen?.()) adapter.notify?.jobEnded?.({ state: "stopped", worldName: mem.worldFacts?.title ?? worldId(), count: 0, done: 0, total: body.package?.articleCount ?? 0 });
@@ -781,7 +794,7 @@ export function createSyncEngine({ adapter, api = AtlasApi, sleep = waitFor, now
 
     let chunks;
     try { chunks = adapter.fetchPackage(pkg.url, { signal }); }
-    catch { throw new PackageError("unreadable"); }
+    catch (error) { throw new PackageError("unreadable", error?.message, error); }
     try {
       for await (const text of linesOf(chunks)) {
         if (!text.trim()) continue;
@@ -801,7 +814,7 @@ export function createSyncEngine({ adapter, api = AtlasApi, sleep = waitFor, now
     } catch (error) {
       if (error instanceof PackageError) throw error;
       if (signal?.aborted) throw error;
-      throw new PackageError("unreadable", error?.message);
+      throw new PackageError("unreadable", error?.message, error);
     }
     if (!header) throw new PackageError("empty");
 

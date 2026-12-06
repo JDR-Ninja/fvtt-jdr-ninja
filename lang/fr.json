@@ -622,7 +622,6 @@
   "JDRNINJA.sync.warn.imageDropped": "Les images de ce journal ne seront pas envoyées.",
   "JDRNINJA.sync.warn.mediaDropped": "Les vidéos, les sons et les contenus intégrés de ce journal ne seront pas envoyés.",
   "JDRNINJA.sync.refusal.secretNotAllowed": "Ce journal contient une section secrète. Activez « Inclure les secrets » dans les options, ou retirez la section.",
-  "JDRNINJA.sync.refusal.factBoxTitleMissing": "Une fiche de ce journal n'a plus de titre. Redonnez-lui un titre.",
   "JDRNINJA.sync.refusal.factBoxEmpty": "Une fiche de ce journal n'a plus aucune ligne. Ajoutez une ligne ou supprimez la fiche.",
   "JDRNINJA.sync.refusal.factBoxTooLong": "Une fiche de ce journal dépasse la taille permise (24 lignes, 80 caractères par étiquette, 300 par valeur).",
   "JDRNINJA.sync.refusal.boxInBox": "Un encart en contient un autre. Sortez l'encart intérieur.",

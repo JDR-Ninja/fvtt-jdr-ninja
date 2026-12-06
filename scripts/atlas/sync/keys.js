@@ -10,7 +10,7 @@ export const cursorExpiredKey = () => `${I18N}.sync.cursorExpired`;
 export const warningKey = warning => `${I18N}.sync.warn.${warning.code ?? warning}`;
 
 /** The converters' refusal codes that have a sentence of their own (`sync.refusal.<code>`). */
-const CONVERTER_REFUSALS = new Set(["secretNotAllowed", "factBoxTitleMissing", "factBoxEmpty", "factBoxTooLong", "boxInBox",
+const CONVERTER_REFUSALS = new Set(["secretNotAllowed", "factBoxEmpty", "factBoxTooLong", "boxInBox",
   "titleTooLong", "documentTooLarge", "payloadDamaged", "referenceTooLong"]);
 
 /**

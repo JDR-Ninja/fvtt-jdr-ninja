@@ -54,7 +54,7 @@ const STATE_ORDER = [STATE.upToDate, STATE.siteNewer, STATE.foundryNewer, STATE.
 /**
  * facts: { moduleVersion, foundryVersion, systemId, systemVersion, origin, account: { connected, atlasActive, subscription: "included"|"missing"|"unknown" },
  *   worldId, includeSecrets, excludedTypes: [codes], stateCounts: { state: n }, articleTotal, characters: { total, linked } | null,
- *   queue: { live: { kind, state, position } | null }, lastSync: { atUtc, received, sent } | null, lastError: { atUtc, code, entryId } | null }
+ *   queue: { live: { kind, state, position } | null }, lastSync: { atUtc, received, sent } | null, lastError: { atUtc, code, entryId?, detail? } | null }
  */
 export function buildReport(facts, labels = {}) {
   const L = { ...REPORT_LABELS, ...labels, state: { ...REPORT_LABELS.state, ...labels.state } };
@@ -77,6 +77,6 @@ export function buildReport(facts, labels = {}) {
   const last = facts.lastSync;
   lines.push(`${L.lastSync} : ${last ? `${last.atUtc} · ${last.received} ${L.received}, ${last.sent} ${L.sent}` : L.never}`);
   const error = facts.lastError;
-  if (error) lines.push(`${L.lastError} : ${error.atUtc} · ${error.code}${error.entryId ? ` · ${L.article} ${shortId(error.entryId)}` : ""}`);
+  if (error) lines.push(`${L.lastError} : ${error.atUtc} · ${error.code}${error.entryId ? ` · ${L.article} ${shortId(error.entryId)}` : ""}${error.detail ? ` · ${error.detail}` : ""}`);
   return lines.join("\n");
 }

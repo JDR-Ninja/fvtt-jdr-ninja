@@ -54,7 +54,6 @@ export const WARNING = Object.freeze({
 
 export const REFUSAL = Object.freeze({
   secretNotAllowed: "secretNotAllowed",
-  factBoxTitleMissing: "factBoxTitleMissing",
   factBoxEmpty: "factBoxEmpty",
   factBoxTooLong: "factBoxTooLong",
   boxInBox: "boxInBox",

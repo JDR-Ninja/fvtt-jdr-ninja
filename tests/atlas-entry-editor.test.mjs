@@ -92,10 +92,13 @@ test("each insert is the HTML the converter writes for a new block, and the conv
   assert(columns.content.every(column => column.content[0].type === "paragraph"), "each column holds a paragraph to type in");
 });
 
-test("a new fact box asks for its title before it can be sent, and then reads as a fact box with its row", () => {
+test("a new fact box asks for a row before it can be sent, and then reads as a fact box with its row", () => {
   const html = newBlockHtml("factBox");
   assert.match(html, /^<aside class="atlas-factbox" data-atlas-variant="neutral"><p class="atlas-factbox-title"><\/p>(<p class="atlas-factbox-subtitle">)?.*<dl><dt><p><\/p><\/dt><dd><p><\/p><\/dd><\/dl><\/aside>$/);
-  assert.equal(read(html).refusal?.code, "factBoxTitleMissing", "the GM types the title first: the converter says so, it never invents one");
+  assert.equal(read(html).refusal?.code, "factBoxEmpty", "the GM fills a row first; the title may stay empty, as on the site");
+  const untitled = read(html.replace("<dt><p></p></dt><dd><p></p></dd>", "<dt><p>Âge</p></dt><dd><p>34</p></dd>"));
+  assert.equal(untitled.refusal, null);
+  assert.deepEqual(untitled.doc.content[0].content[0], { type: "atlasFactBoxTitle" }, "no title is invented");
   const typed = html.replace('<p class="atlas-factbox-title"></p>', '<p class="atlas-factbox-title">Aldric</p>').replace("<dt><p></p></dt><dd><p></p></dd>", "<dt><p>Âge</p></dt><dd><p>34</p></dd>");
   const result = read(typed);
   assert.equal(result.refusal, null);

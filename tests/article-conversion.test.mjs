@@ -109,9 +109,21 @@ test("a secret without a GUID id, or a duplicated one, gets a new GUID", () => {
 const factBox = inner => `<aside class="atlas-factbox" data-atlas-variant="world">${inner}</aside>`;
 const row = (label, value) => `<dt><p>${label}</p></dt><dd><p>${value}</p></dd>`;
 
+test("a fact box without a title reads as the site stores it: an empty title, and the journal written from it reads back the same", () => {
+  for (const inner of [`<dl>${row("a", "b")}</dl>`, `<p class="atlas-factbox-title"></p><dl>${row("a", "b")}</dl>`, `<p class="atlas-factbox-title"> </p><dl>${row("a", "b")}</dl>`]) {
+    const result = read(factBox(inner));
+    assert.equal(result.refusal, null, inner);
+    assert.deepEqual(result.doc.content[0].content[0], { type: "atlasFactBoxTitle" }, inner);
+  }
+  // As received from the site (an Althar article): the title field is there and empty.
+  const site = doc([{ type: "atlasFactBox", content: [{ type: "atlasFactBoxTitle" },
+    { type: "atlasFactBoxRow", content: [{ type: "atlasFactBoxLabel", content: [{ type: "text", text: "Type" }] }, { type: "atlasFactBoxValue", content: [{ type: "text", text: "Auberge" }] }] }] }]);
+  const back = read(toHtml(site, ctx));
+  assert.equal(back.refusal, null);
+  assert.equal(fingerprintArticle("Auberge du Quai", back.doc), fingerprintArticle("Auberge du Quai", site), "an untouched journal reads « up to date », not « cannot be sent »");
+});
+
 test("fact box refusals", () => {
-  assert.equal(read(factBox(`<dl>${row("a", "b")}</dl>`)).refusal.code, "factBoxTitleMissing");
-  assert.equal(read(factBox(`<p class="atlas-factbox-title"></p><dl>${row("a", "b")}</dl>`)).refusal.code, "factBoxTitleMissing");
   assert.equal(read(factBox("<p class=\"atlas-factbox-title\">T</p><dl></dl>")).refusal.code, "factBoxEmpty");
   assert.equal(read(factBox(`<p class="atlas-factbox-title">T</p><dl>${row("", "")}</dl>`)).refusal.code, "factBoxEmpty");
   const rows = n => Array.from({ length: n }, (_, i) => row(`l${i}`, "v")).join("");
@@ -315,7 +327,7 @@ test("several text pages are merged in sort order, each name a level 1 heading, 
 test("the warnings of a page and the refusal of a page reach the article", () => {
   assert.deepEqual(journalToArticle({ name: "J", pages: [page("p", "<p><img src=\"a.png\"></p>", 0)] }, ctx).warnings, [{ code: "imageDropped" }]);
   const refused = journalToArticle({ name: "J", pages: [page("p", "<aside class=\"atlas-factbox\"></aside>", 0)] }, ctx);
-  assert.equal(refused.refusal.code, "factBoxTitleMissing");
+  assert.equal(refused.refusal.code, "factBoxEmpty");
   assert.equal(refused.doc, null);
   assert.equal(refused.fingerprint, null);
 });

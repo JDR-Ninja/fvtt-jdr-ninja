@@ -581,6 +581,34 @@ test("a resumed job: the package read stops half way, a reload picks the job up 
   assert.deepEqual(ctx.foundry.createBatches, [50, 20]);
 });
 
+test("a package that cannot be read keeps its real cause: logged to the console and written in the report", async () => {
+  const logged = [];
+  const originalError = console.error;
+  console.error = (...args) => logged.push(args);
+  try {
+    // The download itself fails, as a browser does when storage refuses the cross-origin request.
+    const blocked = world();
+    blocked.foundry.adapter.fetchPackage = () => (async function* () { throw new TypeError("Failed to fetch"); })();
+    await blocked.engine.refresh();
+    await blocked.engine.startImport();
+    await blocked.engine.whenIdle();
+    assert.equal(blocked.engine.jobView().failure.code, "unreadable", "the window's sentence is unchanged");
+    assert.equal(logged.length, 1);
+    assert.match(String(logged[0][0]), /could not be read into journals \(unreadable\)/);
+    assert.equal(logged[0][1].cause.message, "Failed to fetch", "the error underneath travels with it");
+    assert.match(blocked.engine.report(), / · unreadable · Failed to fetch$/m);
+
+    // Foundry refuses to create the journals (another module's hook, a validation): the same sentence, another cause.
+    const refused = world();
+    refused.foundry.adapter.journals.createMany = async () => { throw new Error("JournalEntry validation errors: name: may not be undefined"); };
+    await refused.engine.refresh();
+    await refused.engine.startImport();
+    await refused.engine.whenIdle();
+    assert.equal(logged.length, 2);
+    assert.match(refused.engine.report(), / · unreadable · JournalEntry validation errors: name: may not be undefined$/m);
+  } finally { console.error = originalError; }
+});
+
 test("cancelling the job clears it", async () => {
   const ctx = world();
   ctx.site.jobScript = ["running", "running", "running"];

@@ -622,7 +622,6 @@
   "JDRNINJA.sync.warn.imageDropped": "The images of this journal will not be sent.",
   "JDRNINJA.sync.warn.mediaDropped": "The videos, sounds and embedded content of this journal will not be sent.",
   "JDRNINJA.sync.refusal.secretNotAllowed": "This journal holds a secret section. Switch on “Include secrets” in the options, or remove the section.",
-  "JDRNINJA.sync.refusal.factBoxTitleMissing": "A fact box of this journal has lost its title. Give it a title again.",
   "JDRNINJA.sync.refusal.factBoxEmpty": "A fact box of this journal has no row left. Add a row or delete the fact box.",
   "JDRNINJA.sync.refusal.factBoxTooLong": "A fact box of this journal is over the allowed size (24 rows, 80 characters per label, 300 per value).",
   "JDRNINJA.sync.refusal.boxInBox": "A box holds another box. Move the inner box out.",
