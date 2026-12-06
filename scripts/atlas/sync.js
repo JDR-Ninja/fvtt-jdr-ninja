@@ -17,13 +17,14 @@ const pendingActors = new Set();
 export const PORTRAIT_NOTICE = { TOO_LARGE: "TOO_LARGE" };
 
 /**
- * The portrait hash to record after a successful write: the one sent, when Atlas now holds that image
- * (it stored it, or already had it, e.g. after linking to a character synced from this actor before).
+ * The portrait hash to record after a successful write: the one sent, when Atlas answered for that image
+ * (it stored it, already had it, e.g. after linking to a character synced from this actor before, or kept
+ * its own portrait and ignored Foundry's). Later pushes then stop sending the image.
  * Without a portrait in the request, or when Atlas skipped or failed it, the previous hash stays.
  */
 function syncedPortraitHash(result, payload) {
   if (!payload.portraitHash) return undefined;
-  return [PORTRAIT_OUTCOME.UPDATED, PORTRAIT_OUTCOME.UNCHANGED].includes(result.body?.portrait)
+  return [PORTRAIT_OUTCOME.UPDATED, PORTRAIT_OUTCOME.UNCHANGED, PORTRAIT_OUTCOME.KEPT_ON_SITE].includes(result.body?.portrait)
     ? payload.portraitHash : undefined;
 }
 

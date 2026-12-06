@@ -415,6 +415,21 @@ test("after linking to an existing character, an image Atlas already holds is re
   await pushActor(pc);
   const sent = JSON.parse(posted[0]).portraitHash;
   assert.match(sent, /^[0-9a-f]{64}$/);
+  assert.equal("portraitBase64" in JSON.parse(posted[0]), true);
+  assert.equal(getLink(pc).portraitHash, sent);
+  await pushActor(pc);
+  assert.equal(posted.length, 2);
+  assert.equal("portraitBase64" in JSON.parse(posted[1]), false);
+});
+
+test("a portrait Atlas kept on the site is recorded and not sent again", async () => {
+  const pc = actor("kept-on-site");
+  await setLink(pc, "existing-atlas-character");
+  pc.img = "portraits/kept-on-site.png";
+  const posted = serve(pc, new Uint8Array(4096).fill(8), () => reply({ status: "OK", portrait: "kept_on_site" }));
+  assert.equal((await pushActor(pc)).ok, true);
+  const sent = JSON.parse(posted[0]).portraitHash;
+  assert.match(sent, /^[0-9a-f]{64}$/);
   assert.equal(getLink(pc).portraitHash, sent);
   await pushActor(pc);
   assert.equal(posted.length, 2);

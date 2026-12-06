@@ -90,12 +90,14 @@ export const MAX_WRITE_BODY_BYTES = 3 * 1024 * 1024;
 export const WRITE_BODY_HEADROOM_BYTES = 64 * 1024;
 
 /**
- * The API's `portrait` outcomes of a successful push/create. Both
- * mean Atlas now holds the image whose hash was sent: it stored it, or it already had it.
+ * The API's `portrait` outcomes of a successful push/create that settle the image whose hash was sent.
+ * Each one means Atlas has answered for that image: it stored it (UPDATED), it already had it (UNCHANGED),
+ * or the character's portrait is chosen on the site and Atlas ignored the image (KEPT_ON_SITE).
  */
 export const PORTRAIT_OUTCOME = {
   UPDATED: "updated",
   UNCHANGED: "unchanged",
+  KEPT_ON_SITE: "kept_on_site",
 };
 
 /**
