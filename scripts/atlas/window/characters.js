@@ -7,6 +7,7 @@ import { managedByOf, isManagedOnSite } from "../sync/characters.js";
 import { SCOPE, FOLDER, TARGET_WARNING, filtersActive, folderOptions, sharedLinks, describeRow, rowVisible } from "../row-filter.js";
 import { isSyncableActor } from "../constants.js";
 import { getLink } from "../flags.js";
+import { noticeOf } from "../full-sheet/remarks.js";
 import { PILL_ICONS } from "../../ui/states.js";
 import { pillOf, statePill, tr, trf, momentText } from "./text.js";
 
@@ -40,8 +41,19 @@ export function rosterModels({ actors, lookup, selectedCampaignId }) {
     ...describeRow(actor, { link, lookup, selectedCampaignId, sharedWith: shared.get(actor.id) ?? [] }) }));
 }
 
+/**
+ * What the last push of this session said about the character's play sheet, as a notice of its row: one line, and the list of
+ * remarks while the GM has it open.
+ */
+function playSheetRow(actor, openRemarks) {
+  const notice = noticeOf(actor);
+  if (!notice) return null;
+  const open = openRemarks.has(actor.id);
+  return { level: notice.level, text: notice.line, hasRemarks: notice.remarks.length > 0, open, remarks: open ? notice.remarks : [] };
+}
+
 /** The list of the section: rows, filters and the footer's count (the linked characters shown that a send reaches). */
-export function charactersModel({ models, filters, messages, levels, hasCampaign, canWrite, selectedId = "", lookupReady, changedIds = new Set() }) {
+export function charactersModel({ models, filters, messages, levels, hasCampaign, canWrite, selectedId = "", lookupReady, changedIds = new Set(), openRemarks = new Set() }) {
   const rows = models.map(model => {
     const { actor, link } = model;
     const managed = model.linked && lookupReady && isManagedOnSite(model.target);
@@ -56,6 +68,7 @@ export function charactersModel({ models, filters, messages, levels, hasCampaign
       notices: [...model.warnings.map(warning => ({ level: warning.level === "error" ? "error" : "warning", text: warningSentence(warning) })),
         ...(managed ? [{ level: "info", text: tr("sync.characters.managedOnSiteHint") }] : []),
         ...(messages.has(actor.id) ? [{ level: levels.get(actor.id) === "error" ? "error" : "warning", text: messages.get(actor.id) }] : [])],
+      playSheet: managed ? null : playSheetRow(actor, openRemarks),
       search: model.search, scope: model.scope, folder: model.folder, hidden, selected: actor.id === selectedId };
   });
   const sendable = rows.filter(row => row.canSend && !row.hidden).length;

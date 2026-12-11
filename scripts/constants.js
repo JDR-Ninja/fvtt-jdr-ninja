@@ -13,6 +13,7 @@ export const SETTINGS = Object.freeze({
   atlasNewArticleAccess: "atlasNewArticleAccess",
   atlasLiveJobId: "atlasLiveJobId",
   atlasAccountNotice: "atlasAccountNotice",
+  atlasSheetLocale: "atlasSheetLocale",
   overlayEnabled: "overlayEnabled",
   overlayForwardFilter: "overlayForwardFilter",
   overlayCardHoldSeconds: "overlayCardHoldSeconds",

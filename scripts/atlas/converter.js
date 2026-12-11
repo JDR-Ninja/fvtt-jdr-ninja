@@ -1,6 +1,6 @@
 /**
- * Shared, system-agnostic half of the conversion: the optional portrait payload and the full request
- * body. The per-system sheet projection lives in scripts/atlas/converters/<systemId>.js and is dispatched by
+ * Shared, system-agnostic half of the conversion: the optional portrait payload, the full sheet (full-sheet/) and
+ * the whole request body. The per-system summary of the sheet lives in scripts/atlas/converters/<systemId>.js and is dispatched by
  * scripts/atlas/converters/index.js on `game.system.id`; `buildSheet` is re-exported from here so callers
  * keep one import surface.
  */
@@ -8,6 +8,7 @@
 import { MODULE_ID, SUPPORTED_SYSTEMS, CONTRACT_VERSION, MAX_WRITE_BODY_BYTES, WRITE_BODY_HEADROOM_BYTES }
   from "./constants.js";
 import { buildSheet } from "./converters/index.js";
+import { FULL_SHEET_SYSTEMS, buildFullSheet, fullSheetFingerprintData } from "./full-sheet/index.js";
 import { sha256Hex, hashText } from "../util/hash.js";
 import { canonicalJson } from "./lore/canonical.js";
 
@@ -55,7 +56,7 @@ export async function buildPortrait(actor, { signal, timeoutMs = 15000 } = {}) {
 /**
  * The D&D edition a dnd5e Foundry world plays, sent as `rulesEdition`: `"2024"` when the system's `rulesVersion`
  * setting is `"modern"`, `"2014"` when it is `"legacy"` or the setting does not exist (an older release). Other
- * systems send nothing (`undefined`). The site accepts and ignores the field in this release.
+ * systems send nothing (`undefined`).
  */
 export function rulesEdition(systemId = game.system?.id) {
   if (systemId !== "dnd5e") return undefined;
@@ -67,7 +68,7 @@ export function rulesEdition(systemId = game.system?.id) {
 }
 
 /**
- * The sheet half of the request body of a push/create, with no portrait. The body names its system twice: `systemSlug` is
+ * The summary half of the request body of a push/create, with no portrait and no full sheet. The body names its system twice: `systemSlug` is
  * the Atlas RPG module the sheet targets (from SUPPORTED_SYSTEMS) and `sourceSystemId` the Foundry
  * `game.system.id` it was read from; the server rejects a pair that does not match its registry
  * (VALIDATION_FAILED / SYSTEM_MISMATCH).
@@ -88,27 +89,39 @@ export function buildSheetPayload(actor) {
   };
   const edition = rulesEdition(systemId);
   if (edition) payload.rulesEdition = edition;
-  // `fullSheet` is reserved for the Atlas play sheet and is never sent by this release.
   return payload;
 }
 
 /**
- * The fingerprint of the sheet a payload carries: a hash of the canonical JSON of what a push sends without the portrait, the
- * one-off fields (`name`, `markClaimable`, `takeOver`) and the system's version (a system update alone must not mark every
- * character as changed; a sheet it really changes shows in `rpgData`). It is kept on the actor's link at each successful push
- * or creation and compared with the sheet as it stands now, which is how « Fiche modifiée » is known.
+ * The fingerprint of an actor's sheet as it stands now: a hash of the canonical JSON of what a push sends without the portrait,
+ * the one-off fields (`name`, `markClaimable`, `takeOver`), the system's version (a system update alone must not mark every
+ * character as changed; a sheet it really changes shows in its values) and the state of play of the full sheet. It is kept on
+ * the actor's link at each successful push or creation and compared with the sheet later, which is how « Fiche modifiée » is
+ * known. A system without a full sheet keeps the fingerprint module 0.7.0 wrote; for the others it differs once, and the push
+ * that follows is the one that creates the play sheet.
  */
-export function sheetFingerprint(payload) {
+export function sheetFingerprint(actor, payload = buildSheetPayload(actor)) {
   const { systemSlug, sourceSystemId, rulesEdition: edition, rpgData } = payload;
-  return hashText(canonicalJson({ systemSlug, sourceSystemId, rulesEdition: edition ?? null, rpgData }));
+  return hashText(canonicalJson({ systemSlug, sourceSystemId, rulesEdition: edition ?? null, rpgData,
+    ...(FULL_SHEET_SYSTEMS.includes(sourceSystemId) ? { fullSheet: fullSheetFingerprintData(actor, sourceSystemId) } : {}) }));
 }
 
 /**
- * Builds the full request body for a push/create: the sheet, plus the portrait* fields ONLY when the portrait changed vs
- * `previousPortraitHash` (module-side dedup, layer 1).
+ * Everything a push/create sends and has to remember: `{ payload, sheetHash, fullSheet }`. `payload` is the summary, the
+ * full sheet of a system that has one, and the portrait* fields ONLY when the portrait changed vs `previousPortraitHash`
+ * (module-side dedup, layer 1). `readLocale` gives the language of the full sheet's printed words. `fullSheet` is null for a
+ * system without one, else `{ warnings, blocked }`: a full sheet that cannot be built is left out and never stops the summary.
  */
-export async function buildPayload(actor, { previousPortraitHash = null, signal } = {}) {
+export async function buildPayload(actor, { previousPortraitHash = null, signal, readLocale = () => undefined } = {}) {
   const payload = buildSheetPayload(actor);
+  // Taken before anything is waited for: a sheet edited while this one is being sent then reads as changed.
+  const sheetHash = sheetFingerprint(actor, payload);
+  let fullSheet = null;
+  if (FULL_SHEET_SYSTEMS.includes(payload.sourceSystemId)) {
+    const built = await buildFullSheet(actor, { locale: await readLocale(), systemId: payload.sourceSystemId });
+    if (built.fullSheet) payload.fullSheet = built.fullSheet;
+    fullSheet = { warnings: built.warnings, blocked: built.blocked };
+  }
   const portrait = await buildPortrait(actor, { signal });
   if (portrait && portrait.hash !== previousPortraitHash) {
     payload.portraitHash = portrait.hash;
@@ -116,7 +129,7 @@ export async function buildPayload(actor, { previousPortraitHash = null, signal 
     payload.portraitBase64 = portrait.base64;
   }
 
-  return payload;
+  return { payload, sheetHash, fullSheet };
 }
 
 /** The exact object api.js posts for a push/create payload. */
@@ -129,16 +142,16 @@ export function writeBodyBytes(payload) {
   return new TextEncoder().encode(JSON.stringify(writeBody(payload))).length;
 }
 
-/** The largest portrait image, in whole MiB, that always fits under the cap (base64 grows it by 4/3). */
-export function portraitLimitMegabytes() {
-  return Math.floor((MAX_WRITE_BODY_BYTES - WRITE_BODY_HEADROOM_BYTES) * 3 / 4 / (1024 * 1024));
+/** The largest portrait image, in whole MiB, that fits under the cap beside `payload` (base64 grows it by 4/3). */
+export function portraitLimitMegabytes(payload = {}) {
+  return Math.floor((MAX_WRITE_BODY_BYTES - WRITE_BODY_HEADROOM_BYTES - writeBodyBytes(payload)) * 3 / 4 / (1024 * 1024));
 }
 
 /**
  * Removes the portrait from a finished push/create payload (name and claimable flag included) when
  * the request would exceed the server's body cap, measured on the real JSON body with headroom. Over
  * the cap the server refuses the whole request without its envelope, so the sheet would not sync
- * either. The caller tells the GM and keeps the previous portrait hash, so a lighter image is sent on
+ * either. The portrait goes and the full sheet stays: without an image, the body is always under the cap. The caller tells the GM and keeps the previous portrait hash, so a lighter image is sent on
  * a later sync. Returns true when the portrait was removed.
  */
 export function dropOversizedPortrait(payload) {

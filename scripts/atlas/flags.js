@@ -7,13 +7,15 @@ export function getLink(actor) {
 export function isLinked(actor) { return Boolean(getLink(actor)?.atlasCharacterId); }
 export function setLink(actor, atlasCharacterId) {
   // `sheetHash` is the fingerprint of the sheet at the last successful push; a new link has none (null, since a flag object merges).
-  return actor.setFlag(MODULE_ID, FLAG_LINK, { atlasCharacterId, syncedAtUtc: null, portraitHash: null, sheetHash: null });
+  // `fullSheetRequired` is true while the site waits for a full sheet (`FULL_SHEET_REQUIRED`).
+  return actor.setFlag(MODULE_ID, FLAG_LINK, { atlasCharacterId, syncedAtUtc: null, portraitHash: null, sheetHash: null, fullSheetRequired: false });
 }
-export function markSynced(actor, { syncedAtUtc, portraitHash, sheetHash } = {}) {
+export function markSynced(actor, { syncedAtUtc, portraitHash, sheetHash, fullSheetRequired } = {}) {
   const next = { ...getLink(actor) };
   if (syncedAtUtc !== undefined) next.syncedAtUtc = syncedAtUtc;
   if (portraitHash !== undefined) next.portraitHash = portraitHash;
   if (sheetHash !== undefined) next.sheetHash = sheetHash;
+  if (fullSheetRequired !== undefined) next.fullSheetRequired = fullSheetRequired;
   return actor.setFlag(MODULE_ID, FLAG_LINK, next);
 }
 export function clearLink(actor) {

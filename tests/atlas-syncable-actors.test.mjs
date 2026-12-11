@@ -9,6 +9,7 @@ import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { cancelAtlasRequests } from "../scripts/atlas/api.js";
 import { pushActor, createActor } from "../scripts/atlas/sync.js";
+import { stubFullSheets } from "./full-sheet-stub.mjs";
 import { SUPPORTED_SYSTEMS, STATUS, isSyncableActor, syncableActorTypes } from "../scripts/atlas/constants.js";
 
 class App {
@@ -74,6 +75,7 @@ beforeEach(() => {
     info: message => { notices.push(message); return { update() {} }; }, warn: message => notices.push(message),
   }, actors: { rendered: false } };
   globalThis.HTMLElement = class {};
+  stubFullSheets();
   globalThis.fetch = async (url, options) => {
     requests.push({ url, options });
     return reply({ status: "OK", id: "created", syncedAtUtc: "2026-10-26T12:00:00Z", portrait: "unchanged" });

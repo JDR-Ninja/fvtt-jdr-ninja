@@ -19,6 +19,8 @@ import { buildPayload, buildPortrait, writeBody, writeBodyBytes, dropOversizedPo
   from "../../converter.js";
 import { resultMessage, portraitMessage } from "../../sync.js";
 import { converterFor } from "../index.js";
+import { FULL_SHEET_SYSTEMS, useFullSheetConverters } from "../../full-sheet/index.js";
+import { stubConverters } from "../../../../tests/full-sheet-stub.mjs";
 
 const LANGUAGES = ["fr", "en", "es", "de", "it"];
 
@@ -78,6 +80,7 @@ const originalFetch = globalThis.fetch;
 
 beforeEach(() => {
   stubWorld("dnd5e", "5.3.0");
+  useFullSheetConverters(stubConverters());
 });
 
 afterEach(() => {
@@ -158,9 +161,10 @@ test("an unknown system id is refused with reason 'system', whatever its version
 test("buildPayload names the system twice for every supported system: systemSlug from the table, sourceSystemId = game.system.id", async () => {
   for (const [id, entry] of Object.entries(SUPPORTED_SYSTEMS)) {
     stubWorld(id, entry.min);
-    const payload = await buildPayload(bareActor());
-    // `rulesEdition` is sent by a dnd5e world only (the D&D edition it plays); `fullSheet` is never sent.
-    const keys = ["systemSlug", "sourceSystemId", "sourceSystemVersion", "rpgData", ...(id === "dnd5e" ? ["rulesEdition"] : [])];
+    const { payload } = await buildPayload(bareActor());
+    // `rulesEdition` is sent by a dnd5e world only (the D&D edition it plays), `fullSheet` by the systems that have a play sheet.
+    const keys = ["systemSlug", "sourceSystemId", "sourceSystemVersion", "rpgData", ...(id === "dnd5e" ? ["rulesEdition"] : []),
+      ...(FULL_SHEET_SYSTEMS.includes(id) ? ["fullSheet"] : [])];
     assert.deepEqual(Object.keys(payload), keys, id);
     assert.equal(payload.systemSlug, entry.atlasSlug);
     assert.equal(payload.sourceSystemId, id);
@@ -194,13 +198,13 @@ test("portrait: skipped for a missing, data:, core-svg or non-raster image; incl
   assert.equal(portrait.base64, "iVBORw0KGgo=");
 
   // Changed vs the last synced hash: the three portrait fields ride along.
-  const changed = await buildPayload(actor, { previousPortraitHash: null });
+  const { payload: changed } = await buildPayload(actor, { previousPortraitHash: null });
   assert.equal(changed.portraitHash, portrait.hash);
   assert.equal(changed.portraitMime, "image/png");
   assert.equal(changed.portraitBase64, portrait.base64);
 
   // Unchanged: module-side dedup leaves them out.
-  const unchanged = await buildPayload(actor, { previousPortraitHash: portrait.hash });
+  const { payload: unchanged } = await buildPayload(actor, { previousPortraitHash: portrait.hash });
   assert.equal("portraitHash" in unchanged, false);
   assert.equal("portraitBase64" in unchanged, false);
 });

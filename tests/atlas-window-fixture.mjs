@@ -6,6 +6,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import Handlebars from "handlebars";
+import { stubFullSheets } from "./full-sheet-stub.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 export const french = JSON.parse(await readFile(join(root, "lang", "fr.json"), "utf8"));
@@ -63,6 +64,7 @@ export function createEnv() {
   globalThis.ui = { notifications: { info: message => { env.notices.push(message); return { id: 1, update() {}, remove() {} }; },
     warn: message => env.notices.push(message), error: message => env.notices.push(message) } };
   globalThis.open = (...args) => env.opened.push(args);
+  stubFullSheets();
   return env;
 }
 

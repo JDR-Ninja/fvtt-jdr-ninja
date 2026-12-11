@@ -1,0 +1,838 @@
+{
+"characters": {
+"sorcerer-level1": {
+"weaponFeatures": {
+"paired": {
+"label": "Paired"
+},
+"versatile": {
+"label": "Versatile"
+}
+},
+"armorFeatures": {
+"flexible": {
+"label": "Flexible"
+}
+},
+"warnings": [
+"COINS_DROPPED"
+],
+"actor": {
+"id": "2bjN08TeXtIzkXvC",
+"name": "Ysaline d'Orsène",
+"type": "character",
+"tier": 1,
+"cast": 2,
+"statuses": [
+"vulnerable",
+"hidden",
+"restrain",
+"prone"
+],
+"effects": [
+{"type":"base","name":"Vulnerable","disabled":false},
+{"type":"base","name":"Hidden","disabled":false},
+{"type":"base","name":"Restrained","disabled":false},
+{"type":"base","name":"Prone","disabled":false}
+],
+"appliedEffects": [
+{"name":"Vulnerable","statuses":["vulnerable"]},
+{"name":"Hidden","statuses":["hidden"]},
+{"name":"Restrained","statuses":["restrain"]},
+{"name":"Prone","statuses":["prone"]}
+],
+"items": [
+{"id":"I1nm2fQTH81waYmd","type":"class","name":"Sorcerer","sort":0,"system":{"isMulticlass":false}},
+{"id":"BoeNPDo948NSSST9","type":"feature","name":"Volatile Magic","sort":100000,"system":{"description":"<p>Spend 3 Hope to reroll any number of your damage dice on an attack that deals magic damage.</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":3}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"I1nm2fQTH81waYmd","type":"class","multiclass":false,"identifier":"hope"}}},
+{"id":"REAYrMIMGtXTknwc","type":"feature","name":"Arcane Sense","sort":0,"system":{"description":"<p>You can sense the presence of magical people and objects within Close range.</p>","resource":null,"actions":[],"granter":{"id":"I1nm2fQTH81waYmd","type":"class","multiclass":false,"identifier":"class"}}},
+{"id":"NAHfHRbV591eUb3X","type":"feature","name":"Minor Illusion","sort":0,"system":{"description":"<p>Make a Spellcast Roll (10).</p>","resource":null,"actions":[],"granter":{"id":"I1nm2fQTH81waYmd","type":"class","multiclass":false,"identifier":"class"}}},
+{"id":"swCijDSFZxmaqUhK","type":"feature","name":"Channel Raw Power","sort":0,"system":{"description":"<p>Once per long rest, you can place a domain card from your loadout into your vaul</p>","resource":null,"actions":[{"cost":[],"uses":{"value":null,"max":"1","recovery":"longRest"}}],"granter":{"id":"I1nm2fQTH81waYmd","type":"class","multiclass":false,"identifier":"class"}}},
+{"id":"2mlLA1poE4Q2OH6s","type":"subclass","name":"Primal Origin","sort":0,"system":{"featureState":1,"spellcastingTrait":"instinct","isMulticlass":false}},
+{"id":"FoyO874E4xsx91zn","type":"feature","name":"Arcane Charge","sort":0,"system":{"description":"<p>You can gather magical energy to enhance your capabilities.</p>","resource":{"type":"simple","value":0,"max":"","recovery":null,"progression":"increasing"},"actions":[],"granter":{"id":"2mlLA1poE4Q2OH6s","type":"subclass","multiclass":false,"identifier":"mastery"}}},
+{"id":"OBp1sZ9lMIv9ARuK","type":"feature","name":"Enchanted Aid","sort":0,"system":{"description":"<p>You can enhance the magic of others with your essence.</p>","resource":null,"actions":[{"cost":[],"uses":{"value":null,"max":"1","recovery":"longRest"}}],"granter":{"id":"2mlLA1poE4Q2OH6s","type":"subclass","multiclass":false,"identifier":"specialization"}}},
+{"id":"82rYaAZu7tZgPU5N","type":"feature","name":"Manipulate Magic","sort":0,"system":{"description":"<p>Your primal origin allows you to modify the essence of magic itself.</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"2mlLA1poE4Q2OH6s","type":"subclass","multiclass":false,"identifier":"foundation"}}},
+{"id":"69LlkPgqbhj66go5","type":"ancestry","name":"Elf","sort":0,"system":{}},
+{"id":"xPq2sMkgUpNs2xUI","type":"feature","name":"Quick Reactions","sort":0,"system":{"description":"<p>Mark a Stress to gain advantage on a reaction roll.</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"69LlkPgqbhj66go5","type":"ancestry","multiclass":false,"identifier":"primary"}}},
+{"id":"NTFk1htdY1AG8Vju","type":"feature","name":"Celestial Trance","sort":0,"system":{"description":"<p>During a rest, you can drop into a trance to choose an additional downtime move.</p>","resource":null,"actions":[],"granter":{"id":"69LlkPgqbhj66go5","type":"ancestry","multiclass":false,"identifier":"secondary"}}},
+{"id":"Qw2wXCUNbmt0hxXB","type":"community","name":"Loreborne","sort":0,"system":{}},
+{"id":"5MXpwgf06lY0luaz","type":"feature","name":"Well-Read","sort":0,"system":{"description":"<p>You have advantage on rolls that involve the history, culture, or politics of a</p>","resource":null,"actions":[],"granter":{"id":"Qw2wXCUNbmt0hxXB","type":"community","multiclass":false}}},
+{"id":"vjfr1ehoGLH818nZ","type":"domainCard","name":"Unleash Chaos","sort":0,"system":{"domain":"arcana","level":1,"type":"spell","recallCost":1,"inVault":false,"description":"<p>At the beginning of a session, place a number of tokens equal to your Spellcast</p>","resource":{"type":"simple","value":1,"max":"@cast","recovery":"session","progression":"decreasing"},"actions":[{"cost":[{"key":"resource","value":1}],"uses":{"value":null,"max":"","recovery":null}},{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"2EzWrcT7xOc6HgEx","type":"domainCard","name":"Rune Ward","sort":0,"system":{"domain":"arcana","level":1,"type":"spell","recallCost":0,"inVault":false,"description":"<p>You have a deeply personal trinket that can be infused with protective magic and</p>","resource":null,"actions":[]}},
+{"id":"DkK3QGy1HRrygi1b","type":"domainCard","name":"Uncanny Disguise","sort":0,"system":{"domain":"midnight","level":1,"type":"spell","recallCost":0,"inVault":true,"description":"<p>When you have a few minutes to prepare, you can mark a Stress to don the facade</p>","resource":{"type":"simple","value":1,"max":"@cast","recovery":null,"progression":"increasing"},"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}},{"cost":[{"key":"resource","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"DRZ4IHHyD1keMAtN","type":"weapon","name":"Dualstaff","sort":0,"system":{"equipped":true,"secondary":false,"burden":"twoHanded","quantity":1,"attack":{"name":"Attack","range":"far","roll":{"trait":"instinct"},"damage":{"main":{"type":["magical"],"value":{"multiplier":"prof","flatMultiplier":1,"dice":"d6","bonus":3,"custom":{"enabled":false,"formula":""}}}}},"itemFeatures":{}}},
+{"id":"Mh1akQekYVv3Mxe2","type":"weapon","name":"Small Dagger","sort":0,"system":{"equipped":false,"secondary":true,"burden":"oneHanded","quantity":1,"attack":{"name":"Attack","range":"melee","roll":{"trait":"finesse"},"damage":{"main":{"type":["physical"],"value":{"multiplier":"prof","flatMultiplier":1,"dice":"d8","bonus":null,"custom":{"enabled":false,"formula":""}}}}},"itemFeatures":{"paired":{"value":"paired"}}}},
+{"id":"kHN3rbJcSBxe6nej","type":"weapon","name":"Casting Dagger","sort":0,"system":{"equipped":false,"secondary":false,"burden":"oneHanded","quantity":1,"attack":{"name":"Attack","range":"close","roll":{"trait":"instinct"},"damage":{"main":{"type":["magical"],"value":{"multiplier":"prof","flatMultiplier":1,"dice":"d6","bonus":null,"custom":{"enabled":false,"formula":""}}}}},"itemFeatures":{"versatile":{"value":"versatile"}}}},
+{"id":"DS1atL4S3SunoIFG","type":"armor","name":"Gambeson Armor","sort":0,"system":{"equipped":true,"quantity":1,"baseThresholds":{"major":5,"severe":11},"armor":{"current":1,"max":3},"itemFeatures":{"flexible":{"value":"flexible"}}}},
+{"id":"hEfllPJKQO4V4g0E","type":"armor","name":"Leather Armor","sort":0,"system":{"equipped":false,"quantity":1,"baseThresholds":{"major":6,"severe":13},"armor":{"current":0,"max":3},"itemFeatures":{}}},
+{"id":"y164Ewj66YJkLEJk","type":"consumable","name":"Minor Stamina Potion","sort":0,"system":{"quantity":2,"description":"<p>Clear 1d4 Stress.</p>"}},
+{"id":"taGDp7semvgMf0Qi","type":"loot","name":"Premium Bedroll","sort":0,"system":{"quantity":1,"description":"<p>During downtime, you automatically clear a Stress.</p>"}}
+],
+"system": {
+"levelData": {"level":{"current":1,"changed":1},"levelups":{}},
+"class": {"value":"I1nm2fQTH81waYmd","subclass":"2mlLA1poE4Q2OH6s"},
+"multiclass": {"value":null,"subclass":null},
+"ancestry": "69LlkPgqbhj66go5",
+"community": "Qw2wXCUNbmt0hxXB",
+"armor": "DS1atL4S3SunoIFG",
+"domains": ["arcana","midnight"],
+"traits": {"agility":{"value":0,"tierMarked":false},"strength":{"value":-1,"tierMarked":false},"finesse":{"value":1,"tierMarked":false},"instinct":{"value":2,"tierMarked":false},"presence":{"value":1,"tierMarked":false},"knowledge":{"value":0,"tierMarked":false}},
+"proficiency": 1,
+"evasion": 11,
+"armorScore": {"max":3,"value":1},
+"damageThresholds": {"major":6,"severe":12},
+"resources": {"hitPoints":{"value":2,"max":6},"stress":{"value":1,"max":6},"hope":{"value":3,"max":5},"armor":{"value":1,"max":3}},
+"experiences": {"k1ybCLyowo9kZY4M":{"name":"Archiviste","value":2},"WZrEFQYYX1Oyv0Dh":{"name":"Fuir les ennuis","value":2}},
+"gold": {"coins":3,"handfuls":4,"bags":1,"chests":0},
+"scars": 1,
+"biography": {"background":"<p>What did you do that made the people in your community wary of you?What mentor t</p>","connections":"<p>Why do you trust me so deeply?What did I do that makes you cautious around me?Wh</p>","characteristics":{"pronouns":"elle"}},
+"companion": null
+}
+},
+"expected": {
+"identity": {
+"level": 1,
+"pronouns": "elle",
+"class": "Sorcerer",
+"subclass": "Primal Origin",
+"multiclass": "",
+"multiclassSubclass": "",
+"ancestry": "Elf",
+"community": "Loreborne",
+"domains": ["arcana","midnight"],
+"spellcastTrait": "instinct",
+"subclassStage": 1
+},
+"traits": {
+"agility": {"value":0,"marked":false},
+"strength": {"value":-1,"marked":false},
+"finesse": {"value":1,"marked":false},
+"instinct": {"value":2,"marked":false},
+"presence": {"value":1,"marked":false},
+"knowledge": {"value":0,"marked":false}
+},
+"defense": {
+"evasion": 11,
+"armorScore": 3,
+"major": 6,
+"severe": 12,
+"hpMax": 6,
+"stressMax": 6,
+"massiveDamage": false
+},
+"proficiency": 1,
+"experiences": [
+{"ext":"k1ybCLyowo9kZY4M","name":"Archiviste","value":2},
+{"ext":"WZrEFQYYX1Oyv0Dh","name":"Fuir les ennuis","value":2}
+],
+"weapons": [
+{"ext":"DRZ4IHHyD1keMAtN","name":"Dualstaff","slot":"primary","trait":"instinct","range":"far","die":6,"bonus":3,"damageType":"magical","burden":"twoHanded","feature":""},
+{"ext":"Mh1akQekYVv3Mxe2","name":"Small Dagger","slot":"pack","trait":"finesse","range":"melee","die":8,"bonus":0,"damageType":"physical","burden":"oneHanded","feature":"Paired"},
+{"ext":"kHN3rbJcSBxe6nej","name":"Casting Dagger","slot":"pack","trait":"instinct","range":"close","die":6,"bonus":0,"damageType":"magical","burden":"oneHanded","feature":"Versatile"}
+],
+"armor": {
+"name": "Gambeson Armor",
+"baseMajor": 5,
+"baseSevere": 11,
+"baseScore": 3,
+"feature": "Flexible"
+},
+"features": [
+{"ext":"REAYrMIMGtXTknwc","name":"Arcane Sense","source":"class","text":"You can sense the presence of magical people and objects within Close range.","counter":null},
+{"ext":"NAHfHRbV591eUb3X","name":"Minor Illusion","source":"class","text":"Make a Spellcast Roll (10).","counter":null},
+{"ext":"swCijDSFZxmaqUhK","name":"Channel Raw Power","source":"class","text":"Once per long rest, you can place a domain card from your loadout into your vaul","counter":{"max":1,"recovery":"longRest"}},
+{"ext":"FoyO874E4xsx91zn","name":"Arcane Charge","source":"subclass","stage":3,"text":"You can gather magical energy to enhance your capabilities.","counter":null},
+{"ext":"OBp1sZ9lMIv9ARuK","name":"Enchanted Aid","source":"subclass","stage":2,"text":"You can enhance the magic of others with your essence.","counter":{"max":1,"recovery":"longRest"}},
+{"ext":"82rYaAZu7tZgPU5N","name":"Manipulate Magic","source":"subclass","stage":1,"text":"Your primal origin allows you to modify the essence of magic itself.","counter":null},
+{"ext":"xPq2sMkgUpNs2xUI","name":"Quick Reactions","source":"ancestry","text":"Mark a Stress to gain advantage on a reaction roll.","counter":null},
+{"ext":"NTFk1htdY1AG8Vju","name":"Celestial Trance","source":"ancestry","text":"During a rest, you can drop into a trance to choose an additional downtime move.","counter":null},
+{"ext":"5MXpwgf06lY0luaz","name":"Well-Read","source":"community","text":"You have advantage on rolls that involve the history, culture, or politics of a","counter":null},
+{"ext":"BoeNPDo948NSSST9","name":"Volatile Magic","source":"hope","text":"Spend 3 Hope to reroll any number of your damage dice on an attack that deals magic damage.","hopeCost":3,"counter":null}
+],
+"cards": [
+{"ext":"vjfr1ehoGLH818nZ","name":"Unleash Chaos","domain":"arcana","level":1,"type":"spell","recall":1,"text":"At the beginning of a session, place a number of tokens equal to your Spellcast","counter":{"max":2,"recovery":"session"}},
+{"ext":"2EzWrcT7xOc6HgEx","name":"Rune Ward","domain":"arcana","level":1,"type":"spell","recall":0,"text":"You have a deeply personal trinket that can be infused with protective magic and","counter":null},
+{"ext":"DkK3QGy1HRrygi1b","name":"Uncanny Disguise","domain":"midnight","level":1,"type":"spell","recall":0,"text":"When you have a few minutes to prepare, you can mark a Stress to don the facade","counter":{"max":2,"recovery":"none"}}
+],
+"items": [
+{"ext":"hEfllPJKQO4V4g0E","name":"Leather Armor","qty":1,"note":"6 / 13 · 3"},
+{"ext":"y164Ewj66YJkLEJk","name":"Minor Stamina Potion","qty":2,"note":"Clear 1d4 Stress."},
+{"ext":"taGDp7semvgMf0Qi","name":"Premium Bedroll","qty":1,"note":"During downtime, you automatically clear a Stress."}
+],
+"levelUps": {},
+"companions": [],
+"story": {
+"background": [{"ext":"background","question":"","answer":"What did you do that made the people in your community wary of you?What mentor t"}],
+"connections": [{"ext":"connections","question":"","answer":"Why do you trust me so deeply?What did I do that makes you cautious around me?Wh"}]
+},
+"state": {
+"hp": 2,
+"stress": 1,
+"armor": 1,
+"hope": 3,
+"scars": 1,
+"gold": {"handfuls":4,"bags":1,"chest":0},
+"conditions": {"hidden":true,"vulnerable":true},
+"otherState": "Restrained, Prone",
+"loadout": {"vjfr1ehoGLH818nZ":true,"2EzWrcT7xOc6HgEx":true},
+"counters": {"vjfr1ehoGLH818nZ":1,"DkK3QGy1HRrygi1b":1},
+"companions": {}
+}
+}
+},
+"warrior-wizard-level8": {
+"weaponFeatures": {
+"reliable": {
+"label": "Reliable"
+},
+"deflecting": {
+"label": "Deflecting"
+},
+"cumbersome": {
+"label": "Cumbersome"
+},
+"versatile": {
+"label": "Versatile"
+}
+},
+"armorFeatures": {
+"heavy": {
+"label": "Heavy"
+}
+},
+"warnings": [
+"CHESTS_CLAMPED"
+],
+"actor": {
+"id": "Fcp4751SVktEU0uN",
+"name": "Bran le Balafré",
+"type": "character",
+"tier": 4,
+"cast": 1,
+"statuses": [],
+"effects": [],
+"appliedEffects": [],
+"items": [
+{"id":"BROBlqAglPofYJq9","type":"class","name":"Warrior","sort":0,"system":{"isMulticlass":false}},
+{"id":"32BHtI8cDcWc6L0O","type":"feature","name":"No Mercy","sort":0,"system":{"description":"<p>Spend 3 Hope to gain a +1 bonus to your attack rolls until your next rest.</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":3}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"BROBlqAglPofYJq9","type":"class","multiclass":false,"identifier":"hope"}}},
+{"id":"LH7Cf4CD1kuqu72E","type":"feature","name":"Attack Of Opportunity","sort":0,"system":{"description":"<p>If an adversary within Melee range attempts to leave that range, make a reaction</p>","resource":null,"actions":[],"granter":{"id":"BROBlqAglPofYJq9","type":"class","multiclass":false,"identifier":"class"}}},
+{"id":"kOlZJqHEiVKW1L2I","type":"feature","name":"Combat Training","sort":0,"system":{"description":"<p>You ignore burden when equipping weapons.</p>","resource":null,"actions":[],"granter":{"id":"BROBlqAglPofYJq9","type":"class","multiclass":false,"identifier":"class"}}},
+{"id":"woGmiK4rvvmiJznQ","type":"subclass","name":"Call Of The Slayer","sort":0,"system":{"featureState":2,"spellcastingTrait":null,"isMulticlass":false}},
+{"id":"J99NqlWlTcwP42eW","type":"feature","name":"Slayer","sort":0,"system":{"description":"<p>You gain a pool of dice called Slayer Dice.</p>","resource":{"type":"simple","value":2,"max":"@system.proficiency","recovery":null,"progression":"increasing"},"actions":[],"granter":{"id":"woGmiK4rvvmiJznQ","type":"subclass","multiclass":false,"identifier":"foundation"}}},
+{"id":"IyRTs9T3D691S3EP","type":"feature","name":"Weapon Specialist","sort":0,"system":{"description":"<p>You can wield multiple weapons with dangerous ease.</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":1}],"uses":{"value":null,"max":"","recovery":null}},{"cost":[],"uses":{"value":null,"max":"1","recovery":"longRest"}}],"granter":{"id":"woGmiK4rvvmiJznQ","type":"subclass","multiclass":false,"identifier":"specialization"}}},
+{"id":"xmiKEfuM2oGGCVA6","type":"feature","name":"Martial Preparation","sort":0,"system":{"description":"<p>You're an inspirational warrior to all who travel with you.</p>","resource":null,"actions":[],"granter":{"id":"woGmiK4rvvmiJznQ","type":"subclass","multiclass":false,"identifier":"mastery"}}},
+{"id":"ebC4YzGSanzmYk1W","type":"ancestry","name":"Giant","sort":0,"system":{}},
+{"id":"3a88Wd78kV5iwgxN","type":"feature","name":"Endurance","sort":0,"system":{"description":"<p>Gain an additional Hit Point slot at character creation.</p>","resource":null,"actions":[],"granter":{"id":"ebC4YzGSanzmYk1W","type":"ancestry","multiclass":false,"identifier":"primary"}}},
+{"id":"Rk1C87CJQQPw9SMe","type":"feature","name":"Reach","sort":0,"system":{"description":"<p>Treat any weapon, ability, spell, or other feature that has a Melee range as tho</p>","resource":null,"actions":[],"granter":{"id":"ebC4YzGSanzmYk1W","type":"ancestry","multiclass":false,"identifier":"secondary"}}},
+{"id":"BvqEkszWVA0n6NLb","type":"community","name":"Ridgeborne","sort":0,"system":{}},
+{"id":"GFoHEfqzryNuLxIl","type":"feature","name":"Steady","sort":0,"system":{"description":"<p>You have advantage on rolls to traverse dangerous cliffs and ledges, navigate ha</p>","resource":null,"actions":[],"granter":{"id":"BvqEkszWVA0n6NLb","type":"community","multiclass":false}}},
+{"id":"Kmrdtjpl7AMmzwZw","type":"domainCard","name":"Get Back Up","sort":0,"system":{"domain":"blade","level":1,"type":"ability","recallCost":1,"inVault":false,"description":"<p>When you take Severe damage, you can mark a Stress to reduce the severity by one threshold.</p>","resource":null,"actions":[]}},
+{"id":"80J9DrohGQqKwFGP","type":"domainCard","name":"Deft Maneuvers","sort":0,"system":{"domain":"bone","level":1,"type":"ability","recallCost":0,"inVault":false,"description":"<p>Once per rest, mark a Stress to sprint anywhere within Far range without making</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"1","recovery":"shortRest"}}]}},
+{"id":"xZ8x2AwAwKhAWzwQ","type":"domainCard","name":"Strategic Approach","sort":3400000,"system":{"domain":"bone","level":2,"type":"ability","recallCost":1,"inVault":false,"description":"<p>After a long rest, place a number of tokens equal to your Knowledge on this card (minimum 1).</p>","resource":{"type":"simple","value":1,"max":"max(@system.traits.knowledge.value, 1)","recovery":"longRest","progression":"decreasing"},"actions":[{"cost":[{"key":"resource","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"mR1n9WeW32y268RD","type":"domainCard","name":"Scramble","sort":3400000,"system":{"domain":"blade","level":3,"type":"ability","recallCost":1,"inVault":true,"description":"<p>Once per rest, when a creature within Melee range would deal damage to you, you</p>","resource":null,"actions":[{"cost":[],"uses":{"value":null,"max":"1","recovery":"shortRest"}}]}},
+{"id":"N0nR9q136OYU77yh","type":"domainCard","name":"Deadly Focus","sort":3400000,"system":{"domain":"blade","level":4,"type":"ability","recallCost":2,"inVault":false,"description":"<p>Once per rest, you can apply all your focus toward a target of your choice.</p>","resource":null,"actions":[{"cost":[],"uses":{"value":1,"max":"1","recovery":"shortRest"}}]}},
+{"id":"Uh3EIx23wccix1mh","type":"domainCard","name":"Boost","sort":3400000,"system":{"domain":"bone","level":4,"type":"ability","recallCost":1,"inVault":true,"description":"<p>Mark a Stress to boost off a willing ally within Close range, fling yourself int</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"atBeQ5orwBenmBkj","type":"class","name":"Wizard","sort":800000,"system":{"isMulticlass":true}},
+{"id":"Eb2nlzw2ZFaAmtM0","type":"feature","name":"Prestidigitation","sort":0,"system":{"description":"<p>You can perform harmless, subtle magical effects at will.</p>","resource":null,"actions":[],"granter":{"id":"atBeQ5orwBenmBkj","type":"class","multiclass":true,"identifier":"class"}}},
+{"id":"22GFhhcMu8H65YbX","type":"feature","name":"Strange Patterns","sort":0,"system":{"description":"<p>Choose a number between 1 and 12.</p>","resource":{"type":"diceValue","value":1,"max":"1","recovery":null,"progression":"increasing"},"actions":[],"granter":{"id":"atBeQ5orwBenmBkj","type":"class","multiclass":true,"identifier":"class"}}},
+{"id":"pOluma8NUJNjEWON","type":"subclass","name":"School Of Knowledge","sort":0,"system":{"featureState":1,"spellcastingTrait":"knowledge","isMulticlass":true}},
+{"id":"AfRt4E1vcdkJO3nO","type":"feature","name":"Prepared","sort":0,"system":{"description":"<p>Take an additional domain card of your level or lower from a domain you have access to.</p>","resource":null,"actions":[],"granter":{"id":"pOluma8NUJNjEWON","type":"subclass","multiclass":true,"identifier":"foundation"}}},
+{"id":"TJaqJtCEw8q2l0rC","type":"feature","name":"Adept","sort":0,"system":{"description":"<p>When you Utilize an Experience, you can mark a Stress instead of spending a Hope.</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"pOluma8NUJNjEWON","type":"subclass","multiclass":true,"identifier":"foundation"}}},
+{"id":"cgLfWo7xIssCR9yz","type":"feature","name":"Accomplished","sort":0,"system":{"description":"<p>Take an additional domain card of your level or lower from a domain you have access to.</p>","resource":null,"actions":[],"granter":{"id":"pOluma8NUJNjEWON","type":"subclass","multiclass":true,"identifier":"specialization"}}},
+{"id":"nTxgwDEWXc0eJJcg","type":"feature","name":"Perfect Recall","sort":0,"system":{"description":"<p>Once per rest, when you recall a domain card in your vault, you can reduce its Recall Cost by 1.</p>","resource":null,"actions":[{"cost":[],"uses":{"value":null,"max":"1","recovery":"shortRest"}}],"granter":{"id":"pOluma8NUJNjEWON","type":"subclass","multiclass":true,"identifier":"specialization"}}},
+{"id":"BXNKCDEHAG3t7jvr","type":"feature","name":"Brilliant","sort":100000,"system":{"description":"<p>Take an additional domain card of your level or lower from a domain you have access to.</p>","resource":null,"actions":[],"granter":{"id":"pOluma8NUJNjEWON","type":"subclass","multiclass":true,"identifier":"mastery"}}},
+{"id":"E9KMegEDfUfWTeyv","type":"feature","name":"Honed Expertise","sort":200000,"system":{"description":"<p>When you use an Experience, roll a d6.</p>","resource":null,"actions":[],"granter":{"id":"pOluma8NUJNjEWON","type":"subclass","multiclass":true,"identifier":"mastery"}}},
+{"id":"rLwPn43dVa1vEjcj","type":"domainCard","name":"Second Wind","sort":3400000,"system":{"domain":"splendor","level":3,"type":"ability","recallCost":2,"inVault":false,"description":"<p>Once per rest, when you succeed on an attack against an adversary, you can clear</p>","resource":{"type":"simple","value":0,"max":"1","recovery":"shortRest","progression":"decreasing"},"actions":[{"cost":[{"key":"resource","value":1}],"uses":{"value":null,"max":"","recovery":null}},{"cost":[{"key":"resource","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"jR7p1LxoTEdJlN7I","type":"domainCard","name":"Battle-Hardened","sort":3400000,"system":{"domain":"blade","level":6,"type":"ability","recallCost":2,"inVault":true,"description":"<p>Once per long rest when you would make a Death Move, you can spend a Hope to cle</p>","resource":null,"actions":[{"cost":[],"uses":{"value":null,"max":"1","recovery":"longRest"}}]}},
+{"id":"OKp7gKdfu6AcnAPJ","type":"domainCard","name":"Bone-Touched","sort":3400000,"system":{"domain":"bone","level":7,"type":"ability","recallCost":2,"inVault":true,"description":"<p>When 4 or more of the domain cards in your loadout are from the Bone domain, gai</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":3}],"uses":{"value":null,"max":"1","recovery":"shortRest"}}]}},
+{"id":"4JpBTIcHsHojIm48","type":"domainCard","name":"Battle Cry","sort":3400000,"system":{"domain":"blade","level":8,"type":"ability","recallCost":2,"inVault":true,"description":"<p>Once per long rest, while you're charging into danger, you can muster a rousing</p>","resource":null,"actions":[{"cost":[],"uses":{"value":null,"max":"1","recovery":"longRest"}}]}},
+{"id":"DPoGuATI4ori65Rq","type":"weapon","name":"Advanced Broadsword","sort":0,"system":{"equipped":true,"secondary":false,"burden":"oneHanded","quantity":1,"attack":{"name":"Attack","range":"melee","roll":{"trait":"agility"},"damage":{"main":{"type":["physical"],"value":{"multiplier":"prof","flatMultiplier":1,"dice":"d8","bonus":6,"custom":{"enabled":false,"formula":""}}}}},"itemFeatures":{"reliable":{"value":"reliable"}}}},
+{"id":"QC8FWCmlZpyvqftQ","type":"weapon","name":"Buckler","sort":0,"system":{"equipped":true,"secondary":true,"burden":"oneHanded","quantity":1,"attack":{"name":"Attack","range":"melee","roll":{"trait":"agility"},"damage":{"main":{"type":["physical"],"value":{"multiplier":"prof","flatMultiplier":1,"dice":"d4","bonus":4,"custom":{"enabled":false,"formula":""}}}}},"itemFeatures":{"deflecting":{"value":"deflecting"}}}},
+{"id":"uCH0h3XSA9U59Zw6","type":"weapon","name":"Longbow","sort":0,"system":{"equipped":false,"secondary":false,"burden":"twoHanded","quantity":1,"attack":{"name":"Attack","range":"veryFar","roll":{"trait":"agility"},"damage":{"main":{"type":["physical"],"value":{"multiplier":"prof","flatMultiplier":1,"dice":"d8","bonus":3,"custom":{"enabled":false,"formula":""}}}}},"itemFeatures":{"cumbersome":{"value":"cumbersome"}}}},
+{"id":"HswEHMsxHZ1e7lsz","type":"weapon","name":"Scepter","sort":0,"system":{"equipped":false,"secondary":false,"burden":"twoHanded","quantity":1,"attack":{"name":"Attack","range":"melee","roll":{"trait":"presence"},"damage":{"main":{"type":["magical"],"value":{"multiplier":"prof","flatMultiplier":1,"dice":"d8","bonus":0,"custom":{"enabled":false,"formula":""}}}}},"itemFeatures":{"versatile":{"value":"versatile"}}}},
+{"id":"PIJ3Oo9zFQYvS8iK","type":"armor","name":"Advanced Chainmail Armor","sort":0,"system":{"equipped":true,"quantity":1,"baseThresholds":{"major":13,"severe":31},"armor":{"current":2,"max":6},"itemFeatures":{"heavy":{"value":"heavy"}}}}
+],
+"system": {
+"levelData": {"level":{"current":8,"changed":8},"levelups":{"2":{"selections":[{"tier":2,"level":2,"optionKey":"trait","type":"trait","checkboxNr":1,"minCost":1,"value":null,"amount":2},{"tier":2,"level":2,"optionKey":"hitPoint","type":"hitPoint","checkboxNr":1,"minCost":1,"value":1,"amount":null}]},"3":{"selections":[{"tier":2,"level":3,"optionKey":"stress","type":"stress","checkboxNr":1,"minCost":1,"value":1,"amount":null},{"tier":2,"level":3,"optionKey":"evasion","type":"evasion","checkboxNr":1,"minCost":1,"value":1,"amount":null}]},"4":{"selections":[{"tier":2,"level":4,"optionKey":"experience","type":"experience","checkboxNr":1,"minCost":1,"value":1,"amount":2},{"tier":2,"level":4,"optionKey":"domainCard","type":"domainCard","checkboxNr":1,"minCost":1,"value":null,"amount":1}]},"5":{"selections":[{"tier":3,"level":5,"optionKey":"multiclass","type":"multiclass","checkboxNr":1,"minCost":2,"value":null,"amount":null}]},"6":{"selections":[{"tier":3,"level":6,"optionKey":"trait","type":"trait","checkboxNr":1,"minCost":1,"value":null,"amount":2},{"tier":2,"level":6,"optionKey":"hitPoint","type":"hitPoint","checkboxNr":2,"minCost":1,"value":1,"amount":null}]},"7":{"selections":[{"tier":3,"level":7,"optionKey":"proficiency","type":"proficiency","checkboxNr":1,"minCost":2,"value":1,"amount":null}]},"8":{"selections":[{"tier":4,"level":8,"optionKey":"subclass","type":"subclass","checkboxNr":1,"minCost":1,"value":null,"amount":null},{"tier":3,"level":8,"optionKey":"evasion","type":"evasion","checkboxNr":1,"minCost":1,"value":1,"amount":null}]}}},
+"class": {"value":"BROBlqAglPofYJq9","subclass":"woGmiK4rvvmiJznQ"},
+"multiclass": {"value":"atBeQ5orwBenmBkj","subclass":"pOluma8NUJNjEWON"},
+"ancestry": "ebC4YzGSanzmYk1W",
+"community": "BvqEkszWVA0n6NLb",
+"armor": "PIJ3Oo9zFQYvS8iK",
+"domains": ["blade","bone","splendor"],
+"traits": {"agility":{"value":4,"tierMarked":false},"strength":{"value":2,"tierMarked":false},"finesse":{"value":0,"tierMarked":false},"instinct":{"value":1,"tierMarked":false},"presence":{"value":-1,"tierMarked":false},"knowledge":{"value":1,"tierMarked":false}},
+"proficiency": 5,
+"evasion": 12,
+"armorScore": {"max":6,"value":2},
+"damageThresholds": {"major":21,"severe":39},
+"resources": {"hitPoints":{"value":5,"max":9},"stress":{"value":3,"max":7},"hope":{"value":4,"max":6},"armor":{"value":2,"max":6}},
+"experiences": {"NLCXUlMymDk0osa3":{"name":"Mercenaire","value":3},"FIMiECRrP9ZiPx46":{"name":"Montagnard","value":2},"yV6cqF99TaU7SS0J":{"name":"Lire les traces","value":3},"xVJ6GZIl1gR1ftR4":{"name":"Étudiant tardif","value":2},"n0ePGRxdKnYUV1rO":{"name":"Chasseur de dragons","value":2}},
+"gold": {"coins":0,"handfuls":2,"bags":4,"chests":2},
+"scars": 0,
+"biography": {"background":"<p>Who taught you to fight, and why did they stay behind when you left home?Somebod</p>","connections":"<p>We knew each other long before this party came together.</p>","characteristics":{"pronouns":"il"}},
+"companion": null
+}
+},
+"expected": {
+"identity": {
+"level": 8,
+"pronouns": "il",
+"class": "Warrior",
+"subclass": "Call Of The Slayer",
+"multiclass": "Wizard",
+"multiclassSubclass": "School Of Knowledge",
+"ancestry": "Giant",
+"community": "Ridgeborne",
+"domains": ["blade","bone","splendor"],
+"spellcastTrait": "knowledge",
+"subclassStage": 2
+},
+"traits": {
+"agility": {"value":4,"marked":false},
+"strength": {"value":2,"marked":false},
+"finesse": {"value":0,"marked":false},
+"instinct": {"value":1,"marked":false},
+"presence": {"value":-1,"marked":false},
+"knowledge": {"value":1,"marked":false}
+},
+"defense": {
+"evasion": 12,
+"armorScore": 6,
+"major": 21,
+"severe": 39,
+"hpMax": 9,
+"stressMax": 7,
+"massiveDamage": false
+},
+"proficiency": 5,
+"experiences": [
+{"ext":"NLCXUlMymDk0osa3","name":"Mercenaire","value":3},
+{"ext":"FIMiECRrP9ZiPx46","name":"Montagnard","value":2},
+{"ext":"yV6cqF99TaU7SS0J","name":"Lire les traces","value":3},
+{"ext":"xVJ6GZIl1gR1ftR4","name":"Étudiant tardif","value":2},
+{"ext":"n0ePGRxdKnYUV1rO","name":"Chasseur de dragons","value":2}
+],
+"weapons": [
+{"ext":"DPoGuATI4ori65Rq","name":"Advanced Broadsword","slot":"primary","trait":"agility","range":"melee","die":8,"bonus":6,"damageType":"physical","burden":"oneHanded","feature":"Reliable"},
+{"ext":"QC8FWCmlZpyvqftQ","name":"Buckler","slot":"secondary","trait":"agility","range":"melee","die":4,"bonus":4,"damageType":"physical","burden":"oneHanded","feature":"Deflecting"},
+{"ext":"uCH0h3XSA9U59Zw6","name":"Longbow","slot":"pack","trait":"agility","range":"veryFar","die":8,"bonus":3,"damageType":"physical","burden":"twoHanded","feature":"Cumbersome"},
+{"ext":"HswEHMsxHZ1e7lsz","name":"Scepter","slot":"pack","trait":"presence","range":"melee","die":8,"bonus":0,"damageType":"magical","burden":"twoHanded","feature":"Versatile"}
+],
+"armor": {
+"name": "Advanced Chainmail Armor",
+"baseMajor": 13,
+"baseSevere": 31,
+"baseScore": 6,
+"feature": "Heavy"
+},
+"features": [
+{"ext":"32BHtI8cDcWc6L0O","name":"No Mercy","source":"hope","text":"Spend 3 Hope to gain a +1 bonus to your attack rolls until your next rest.","hopeCost":3,"counter":null},
+{"ext":"LH7Cf4CD1kuqu72E","name":"Attack Of Opportunity","source":"class","text":"If an adversary within Melee range attempts to leave that range, make a reaction","counter":null},
+{"ext":"kOlZJqHEiVKW1L2I","name":"Combat Training","source":"class","text":"You ignore burden when equipping weapons.","counter":null},
+{"ext":"J99NqlWlTcwP42eW","name":"Slayer","source":"subclass","stage":1,"text":"You gain a pool of dice called Slayer Dice.","counter":{"max":5,"recovery":"none"}},
+{"ext":"IyRTs9T3D691S3EP","name":"Weapon Specialist","source":"subclass","stage":2,"text":"You can wield multiple weapons with dangerous ease.","hopeCost":1,"counter":{"max":1,"recovery":"longRest"}},
+{"ext":"xmiKEfuM2oGGCVA6","name":"Martial Preparation","source":"subclass","stage":3,"text":"You're an inspirational warrior to all who travel with you.","counter":null},
+{"ext":"3a88Wd78kV5iwgxN","name":"Endurance","source":"ancestry","text":"Gain an additional Hit Point slot at character creation.","counter":null},
+{"ext":"Rk1C87CJQQPw9SMe","name":"Reach","source":"ancestry","text":"Treat any weapon, ability, spell, or other feature that has a Melee range as tho","counter":null},
+{"ext":"GFoHEfqzryNuLxIl","name":"Steady","source":"community","text":"You have advantage on rolls to traverse dangerous cliffs and ledges, navigate ha","counter":null},
+{"ext":"Eb2nlzw2ZFaAmtM0","name":"Prestidigitation","source":"multiclass","text":"You can perform harmless, subtle magical effects at will.","counter":null},
+{"ext":"22GFhhcMu8H65YbX","name":"Strange Patterns","source":"multiclass","text":"Choose a number between 1 and 12.","counter":null},
+{"ext":"AfRt4E1vcdkJO3nO","name":"Prepared","source":"multiclass","stage":1,"text":"Take an additional domain card of your level or lower from a domain you have access to.","counter":null},
+{"ext":"TJaqJtCEw8q2l0rC","name":"Adept","source":"multiclass","stage":1,"text":"When you Utilize an Experience, you can mark a Stress instead of spending a Hope.","counter":null}
+],
+"cards": [
+{"ext":"Kmrdtjpl7AMmzwZw","name":"Get Back Up","domain":"blade","level":1,"type":"ability","recall":1,"text":"When you take Severe damage, you can mark a Stress to reduce the severity by one threshold.","counter":null},
+{"ext":"80J9DrohGQqKwFGP","name":"Deft Maneuvers","domain":"bone","level":1,"type":"ability","recall":0,"text":"Once per rest, mark a Stress to sprint anywhere within Far range without making","counter":{"max":1,"recovery":"shortRest"}},
+{"ext":"xZ8x2AwAwKhAWzwQ","name":"Strategic Approach","domain":"bone","level":2,"type":"ability","recall":1,"text":"After a long rest, place a number of tokens equal to your Knowledge on this card (minimum 1).","counter":{"max":1,"recovery":"longRest"}},
+{"ext":"mR1n9WeW32y268RD","name":"Scramble","domain":"blade","level":3,"type":"ability","recall":1,"text":"Once per rest, when a creature within Melee range would deal damage to you, you","counter":{"max":1,"recovery":"shortRest"}},
+{"ext":"N0nR9q136OYU77yh","name":"Deadly Focus","domain":"blade","level":4,"type":"ability","recall":2,"text":"Once per rest, you can apply all your focus toward a target of your choice.","counter":{"max":1,"recovery":"shortRest"}},
+{"ext":"Uh3EIx23wccix1mh","name":"Boost","domain":"bone","level":4,"type":"ability","recall":1,"text":"Mark a Stress to boost off a willing ally within Close range, fling yourself int","counter":null},
+{"ext":"rLwPn43dVa1vEjcj","name":"Second Wind","domain":"splendor","level":3,"type":"ability","recall":2,"text":"Once per rest, when you succeed on an attack against an adversary, you can clear","counter":{"max":1,"recovery":"shortRest"}},
+{"ext":"jR7p1LxoTEdJlN7I","name":"Battle-Hardened","domain":"blade","level":6,"type":"ability","recall":2,"text":"Once per long rest when you would make a Death Move, you can spend a Hope to cle","counter":{"max":1,"recovery":"longRest"}},
+{"ext":"OKp7gKdfu6AcnAPJ","name":"Bone-Touched","domain":"bone","level":7,"type":"ability","recall":2,"text":"When 4 or more of the domain cards in your loadout are from the Bone domain, gai","counter":{"max":1,"recovery":"shortRest"}},
+{"ext":"4JpBTIcHsHojIm48","name":"Battle Cry","domain":"blade","level":8,"type":"ability","recall":2,"text":"Once per long rest, while you're charging into danger, you can muster a rousing","counter":{"max":1,"recovery":"longRest"}}
+],
+"items": [],
+"levelUps": {
+"2": {"trait":1,"hitPoint":1},
+"3": {"stress":1,"evasion":1},
+"4": {"experience":1,"domainCard":1},
+"5": {"multiclass":1},
+"6": {"trait":1,"tier2":{"hitPoint":1}},
+"7": {"proficiency":1},
+"8": {"subclass":1,"tier3":{"evasion":1}}
+},
+"companions": [],
+"story": {
+"background": [{"ext":"background","question":"","answer":"Who taught you to fight, and why did they stay behind when you left home?Somebod"}],
+"connections": [{"ext":"connections","question":"","answer":"We knew each other long before this party came together."}]
+},
+"state": {
+"hp": 5,
+"stress": 3,
+"armor": 2,
+"hope": 4,
+"scars": 0,
+"gold": {"handfuls":2,"bags":4,"chest":1},
+"conditions": {},
+"otherState": "",
+"loadout": {"Kmrdtjpl7AMmzwZw":true,"80J9DrohGQqKwFGP":true,"xZ8x2AwAwKhAWzwQ":true,"N0nR9q136OYU77yh":true,"rLwPn43dVa1vEjcj":true},
+"counters": {"J99NqlWlTcwP42eW":2,"N0nR9q136OYU77yh":1,"rLwPn43dVa1vEjcj":1},
+"companions": {}
+}
+}
+},
+"ranger-beastbound-level4": {
+"weaponFeatures": {},
+"armorFeatures": {},
+"warnings": [
+"NAME_BLANK:experience2",
+"VALUE_CLAMPED:state.hope",
+"HOPE_MAX:7"
+],
+"actor": {
+"id": "kTMPTOPRUlYYN7BJ",
+"name": "Maëlle Sentevent",
+"type": "character",
+"tier": 2,
+"cast": 3,
+"statuses": [],
+"effects": [],
+"appliedEffects": [],
+"items": [
+{"id":"L6gvOo9Qwd9mSQe3","type":"class","name":"Ranger","sort":0,"system":{"isMulticlass":false}},
+{"id":"Znm83CbEvhEW79ai","type":"feature","name":"Hold Them Off","sort":0,"system":{"description":"<p>Spend 3 Hope when you succeed on an attack with a weapon to use that same roll a</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":3}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"L6gvOo9Qwd9mSQe3","type":"class","multiclass":false,"identifier":"hope"}}},
+{"id":"WGThjQnqHaRtZm46","type":"feature","name":"Ranger's Focus","sort":0,"system":{"description":"<p>Spend a Hope and make an attack against a target.</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":1}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"L6gvOo9Qwd9mSQe3","type":"class","multiclass":false,"identifier":"class"}}},
+{"id":"Bt0MmTaUlYrwVbim","type":"subclass","name":"Beastbound","sort":0,"system":{"featureState":1,"spellcastingTrait":"agility","isMulticlass":false}},
+{"id":"Bn6oTbYeHa7qygpG","type":"feature","name":"Companion","sort":0,"system":{"description":"<p>You have an animal companion of your choice (at the GM's discretion).</p>","resource":null,"actions":[],"granter":{"id":"Bt0MmTaUlYrwVbim","type":"subclass","multiclass":false,"identifier":"foundation"}}},
+{"id":"GriuLrEsLmGwzM7O","type":"feature","name":"Expert Training","sort":0,"system":{"description":"<p>Choose an additional level-up option for your companion.</p>","resource":null,"actions":[],"granter":{"id":"Bt0MmTaUlYrwVbim","type":"subclass","multiclass":false,"identifier":"specialization"}}},
+{"id":"tmP2Rx6dARc2WBy7","type":"feature","name":"Battle-Bonded","sort":0,"system":{"description":"<p>When an adversary attacks you while they're within your companion's Melee range,</p>","resource":null,"actions":[],"granter":{"id":"Bt0MmTaUlYrwVbim","type":"subclass","multiclass":false,"identifier":"specialization"}}},
+{"id":"HV0vQUA50rw3iEoP","type":"feature","name":"Advanced Training","sort":0,"system":{"description":"<p>Choose two additional level-up options for your companion.</p>","resource":null,"actions":[],"granter":{"id":"Bt0MmTaUlYrwVbim","type":"subclass","multiclass":false,"identifier":"mastery"}}},
+{"id":"4pk1Pn9aBeAfbiBW","type":"feature","name":"Loyal Friend","sort":0,"system":{"description":"<p>Once per long rest, when the damage from an attack would mark your companion's l</p>","resource":null,"actions":[{"cost":[],"uses":{"value":null,"max":"1","recovery":"longRest"}}],"granter":{"id":"Bt0MmTaUlYrwVbim","type":"subclass","multiclass":false,"identifier":"mastery"}}},
+{"id":"P783AHryIHmV8MqB","type":"ancestry","name":"Katari","sort":0,"system":{}},
+{"id":"jrT9nOyXC1Uxlig7","type":"feature","name":"Feline Instincts","sort":0,"system":{"description":"<p>When you make an Agility Roll, you can spend 2 Hope to reroll your Hope Die.</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":2}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"P783AHryIHmV8MqB","type":"ancestry","multiclass":false,"identifier":"primary"}}},
+{"id":"bp4Daat4tuqxk2XN","type":"feature","name":"Retracting Claws","sort":0,"system":{"description":"<p>Make an Agility Roll to scratch a target within Melee range.</p>","resource":null,"actions":[],"granter":{"id":"P783AHryIHmV8MqB","type":"ancestry","multiclass":false,"identifier":"secondary"}}},
+{"id":"A4g6Bsyj7pLsKthI","type":"community","name":"Wildborne","sort":0,"system":{}},
+{"id":"AJrZ2xaQM6QYU3Zj","type":"feature","name":"Lightfoot","sort":0,"system":{"description":"<p>Your movement is naturally silent.</p>","resource":null,"actions":[],"granter":{"id":"A4g6Bsyj7pLsKthI","type":"community","multiclass":false}}},
+{"id":"cpcl99UQTSdGS2Js","type":"domainCard","name":"Gifted Tracker","sort":0,"system":{"domain":"sage","level":1,"type":"ability","recallCost":0,"inVault":false,"description":"<p>When you're tracking a specific creature or group of creatures based on signs of</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"NvjOzQknFO8N2EpJ","type":"domainCard","name":"I See It Coming","sort":0,"system":{"domain":"bone","level":1,"type":"ability","recallCost":1,"inVault":false,"description":"<p>When you're targeted by an attack made from beyond Melee range, you can mark a S</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"CbJN98G8K5OfPNo4","type":"weapon","name":"Shortbow","sort":0,"system":{"equipped":true,"secondary":false,"burden":"twoHanded","quantity":1,"attack":{"name":"Attack","range":"far","roll":{"trait":"agility"},"damage":{"main":{"type":["physical"],"value":{"multiplier":"prof","flatMultiplier":1,"dice":"d6","bonus":3,"custom":{"enabled":false,"formula":""}}}}},"itemFeatures":{}}},
+{"id":"TYUn4dWjTogQe5iP","type":"armor","name":"Leather Armor","sort":0,"system":{"equipped":true,"quantity":1,"baseThresholds":{"major":6,"severe":13},"armor":{"current":0,"max":3},"itemFeatures":{}}},
+{"id":"a3dtdZQB18cFL0MI","type":"domainCard","name":"Ferocity","sort":3400000,"system":{"domain":"bone","level":2,"type":"ability","recallCost":2,"inVault":true,"description":"<p>When you cause an adversary to mark 1 or more Hit Points, you can spend 2 Hope t</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":2}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"TVLfpyV4Q3LVJ8MM","type":"domainCard","name":"Towering Stalk","sort":3400000,"system":{"domain":"sage","level":3,"type":"spell","recallCost":1,"inVault":true,"description":"<p>Once per rest, you can conjure a thick, twisting stalk within Close range that can be easily climbed.</p>","resource":{"type":"simple","value":1,"max":"1","recovery":"shortRest","progression":"decreasing"},"actions":[{"cost":[{"key":"stress","value":1},{"key":"resource","value":1}],"uses":{"value":null,"max":"","recovery":null}},{"cost":[{"key":"resource","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"NGBsz6ncDEKHqMyb","type":"domainCard","name":"Healing Field","sort":3400000,"system":{"domain":"sage","level":4,"type":"spell","recallCost":2,"inVault":true,"description":"<p>Once per long rest, you can conjure a field of healing plants around you.</p>","resource":{"type":"simple","value":1,"max":"1","recovery":"longRest","progression":"decreasing"},"actions":[{"cost":[{"key":"resource","value":1}],"uses":{"value":null,"max":"","recovery":null}},{"cost":[{"key":"hope","value":2},{"key":"resource","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"e2iO6MBqJZG4JCdS","type":"feature","name":"Creature Comfort","sort":0,"system":{"description":"<p>Once per rest, when you take time during a quiet moment to give your companion l</p>","resource":null,"actions":[],"granter":null}}
+],
+"system": {
+"levelData": {"level":{"current":4,"changed":4},"levelups":{"2":{"selections":[{"tier":2,"level":2,"optionKey":"trait","type":"trait","checkboxNr":1,"minCost":1,"value":null,"amount":2},{"tier":2,"level":2,"optionKey":"trait","type":"trait","checkboxNr":2,"minCost":1,"value":null,"amount":2}]},"3":{"selections":[{"tier":2,"level":3,"optionKey":"stress","type":"stress","checkboxNr":1,"minCost":1,"value":1,"amount":null},{"tier":2,"level":3,"optionKey":"stress","type":"stress","checkboxNr":2,"minCost":1,"value":1,"amount":null}]},"4":{"selections":[{"tier":2,"level":4,"optionKey":"hitPoint","type":"hitPoint","checkboxNr":1,"minCost":1,"value":1,"amount":null},{"tier":2,"level":4,"optionKey":"evasion","type":"evasion","checkboxNr":1,"minCost":1,"value":1,"amount":null}]}}},
+"class": {"value":"L6gvOo9Qwd9mSQe3","subclass":"Bt0MmTaUlYrwVbim"},
+"multiclass": {"value":null,"subclass":null},
+"ancestry": "P783AHryIHmV8MqB",
+"community": "A4g6Bsyj7pLsKthI",
+"armor": "TYUn4dWjTogQe5iP",
+"domains": ["bone","sage"],
+"traits": {"agility":{"value":3,"tierMarked":true},"strength":{"value":0,"tierMarked":false},"finesse":{"value":2,"tierMarked":true},"instinct":{"value":2,"tierMarked":true},"presence":{"value":1,"tierMarked":true},"knowledge":{"value":0,"tierMarked":false}},
+"proficiency": 2,
+"evasion": 13,
+"armorScore": {"max":3,"value":0},
+"damageThresholds": {"major":10,"severe":17},
+"resources": {"hitPoints":{"value":0,"max":7},"stress":{"value":0,"max":8},"hope":{"value":7,"max":7},"armor":{"value":0,"max":3}},
+"experiences": {"qvWPfqKJaWAvofFp":{"name":"Pisteuse","value":2},"kOgI1Ne5MDKa8B62":{"name":"Solitaire","value":2}},
+"gold": {"coins":0,"handfuls":1,"bags":0,"chests":0},
+"scars": 0,
+"biography": {"background":"<p>A terrible creature hurt your community, and you've vowed to hunt them down.</p>","connections":"<p>What friendly competition do we have?Why do you act differently when we're alone</p>","characteristics":{}},
+"companion": {"id":"cb5XUjueDgM0JX3M","name":"Braise","system":{"evasion":10,"resources":{"stress":{"value":2,"max":3}},"experiences":{"experience1":{"name":"Flairer une piste","value":2},"experience2":{"value":2},"Aik0B78GoOQ6HvBz":{"name":"Monter la garde","value":2}},"attack":{"name":"Crocs","range":"melee","roll":{"trait":null},"damage":{"main":{"type":["physical"],"value":{"multiplier":"prof","flatMultiplier":1,"dice":"d8","bonus":null,"custom":{"enabled":false,"formula":""}}}}}}}
+}
+},
+"expected": {
+"identity": {
+"level": 4,
+"pronouns": "",
+"class": "Ranger",
+"subclass": "Beastbound",
+"multiclass": "",
+"multiclassSubclass": "",
+"ancestry": "Katari",
+"community": "Wildborne",
+"domains": ["bone","sage"],
+"spellcastTrait": "agility",
+"subclassStage": 1
+},
+"traits": {
+"agility": {"value":3,"marked":true},
+"strength": {"value":0,"marked":false},
+"finesse": {"value":2,"marked":true},
+"instinct": {"value":2,"marked":true},
+"presence": {"value":1,"marked":true},
+"knowledge": {"value":0,"marked":false}
+},
+"defense": {
+"evasion": 13,
+"armorScore": 3,
+"major": 10,
+"severe": 17,
+"hpMax": 7,
+"stressMax": 8,
+"massiveDamage": false
+},
+"proficiency": 2,
+"experiences": [
+{"ext":"qvWPfqKJaWAvofFp","name":"Pisteuse","value":2},
+{"ext":"kOgI1Ne5MDKa8B62","name":"Solitaire","value":2}
+],
+"weapons": [
+{"ext":"CbJN98G8K5OfPNo4","name":"Shortbow","slot":"primary","trait":"agility","range":"far","die":6,"bonus":3,"damageType":"physical","burden":"twoHanded","feature":""}
+],
+"armor": {
+"name": "Leather Armor",
+"baseMajor": 6,
+"baseSevere": 13,
+"baseScore": 3,
+"feature": ""
+},
+"features": [
+{"ext":"Znm83CbEvhEW79ai","name":"Hold Them Off","source":"hope","text":"Spend 3 Hope when you succeed on an attack with a weapon to use that same roll a","hopeCost":3,"counter":null},
+{"ext":"WGThjQnqHaRtZm46","name":"Ranger's Focus","source":"class","text":"Spend a Hope and make an attack against a target.","hopeCost":1,"counter":null},
+{"ext":"Bn6oTbYeHa7qygpG","name":"Companion","source":"subclass","stage":1,"text":"You have an animal companion of your choice (at the GM's discretion).","counter":null},
+{"ext":"GriuLrEsLmGwzM7O","name":"Expert Training","source":"subclass","stage":2,"text":"Choose an additional level-up option for your companion.","counter":null},
+{"ext":"tmP2Rx6dARc2WBy7","name":"Battle-Bonded","source":"subclass","stage":2,"text":"When an adversary attacks you while they're within your companion's Melee range,","counter":null},
+{"ext":"HV0vQUA50rw3iEoP","name":"Advanced Training","source":"subclass","stage":3,"text":"Choose two additional level-up options for your companion.","counter":null},
+{"ext":"4pk1Pn9aBeAfbiBW","name":"Loyal Friend","source":"subclass","stage":3,"text":"Once per long rest, when the damage from an attack would mark your companion's l","counter":{"max":1,"recovery":"longRest"}},
+{"ext":"jrT9nOyXC1Uxlig7","name":"Feline Instincts","source":"ancestry","text":"When you make an Agility Roll, you can spend 2 Hope to reroll your Hope Die.","hopeCost":2,"counter":null},
+{"ext":"bp4Daat4tuqxk2XN","name":"Retracting Claws","source":"ancestry","text":"Make an Agility Roll to scratch a target within Melee range.","counter":null},
+{"ext":"AJrZ2xaQM6QYU3Zj","name":"Lightfoot","source":"community","text":"Your movement is naturally silent.","counter":null},
+{"ext":"e2iO6MBqJZG4JCdS","name":"Creature Comfort","source":"other","text":"Once per rest, when you take time during a quiet moment to give your companion l","counter":null}
+],
+"cards": [
+{"ext":"cpcl99UQTSdGS2Js","name":"Gifted Tracker","domain":"sage","level":1,"type":"ability","recall":0,"text":"When you're tracking a specific creature or group of creatures based on signs of","counter":null},
+{"ext":"NvjOzQknFO8N2EpJ","name":"I See It Coming","domain":"bone","level":1,"type":"ability","recall":1,"text":"When you're targeted by an attack made from beyond Melee range, you can mark a S","counter":null},
+{"ext":"a3dtdZQB18cFL0MI","name":"Ferocity","domain":"bone","level":2,"type":"ability","recall":2,"text":"When you cause an adversary to mark 1 or more Hit Points, you can spend 2 Hope t","counter":null},
+{"ext":"TVLfpyV4Q3LVJ8MM","name":"Towering Stalk","domain":"sage","level":3,"type":"spell","recall":1,"text":"Once per rest, you can conjure a thick, twisting stalk within Close range that can be easily climbed.","counter":{"max":1,"recovery":"shortRest"}},
+{"ext":"NGBsz6ncDEKHqMyb","name":"Healing Field","domain":"sage","level":4,"type":"spell","recall":2,"text":"Once per long rest, you can conjure a field of healing plants around you.","counter":{"max":1,"recovery":"longRest"}}
+],
+"items": [],
+"levelUps": {
+"2": {"trait":2},
+"3": {"stress":2},
+"4": {"hitPoint":1,"evasion":1}
+},
+"companions": [
+{"ext":"cb5XUjueDgM0JX3M","name":"Braise","evasion":10,"stressMax":3,"attack":{"name":"Crocs","range":"melee","die":8},"experiences":[{"ext":"experience1","name":"Flairer une piste","value":2},{"ext":"Aik0B78GoOQ6HvBz","name":"Monter la garde","value":2}]}
+],
+"story": {
+"background": [{"ext":"background","question":"","answer":"A terrible creature hurt your community, and you've vowed to hunt them down."}],
+"connections": [{"ext":"connections","question":"","answer":"What friendly competition do we have?Why do you act differently when we're alone"}]
+},
+"state": {
+"hp": 0,
+"stress": 0,
+"armor": 0,
+"hope": 6,
+"scars": 0,
+"gold": {"handfuls":1,"bags":0,"chest":0},
+"conditions": {},
+"otherState": "",
+"loadout": {"cpcl99UQTSdGS2Js":true,"NvjOzQknFO8N2EpJ":true},
+"counters": {},
+"companions": {"cb5XUjueDgM0JX3M":{"stress":2}}
+}
+}
+},
+"druid-level1": {
+"weaponFeatures": {
+"protective": {
+"label": "Protective"
+}
+},
+"armorFeatures": {},
+"warnings": [],
+"actor": {
+"id": "QryDzJQ5sYWHzaxa",
+"name": "Orme",
+"type": "character",
+"tier": 1,
+"cast": 2,
+"statuses": [],
+"effects": [],
+"appliedEffects": [],
+"items": [
+{"id":"bGvsh1LpMpNnQrqc","type":"class","name":"Druid","sort":0,"system":{"isMulticlass":false}},
+{"id":"yAUklII9A53SMLe7","type":"feature","name":"Evolution","sort":100000,"system":{"description":"<p>Spend 3 Hope to transform into a Beastform without marking a Stress.</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":3}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"bGvsh1LpMpNnQrqc","type":"class","multiclass":false,"identifier":"hope"}}},
+{"id":"j1sjiw1iVBUqT2Mo","type":"feature","name":"Beastform","sort":200000,"system":{"description":"<p>Mark a Stress to magically transform into a creature of your tier or lower from the Beastform list.</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"bGvsh1LpMpNnQrqc","type":"class","multiclass":false,"identifier":"class"}}},
+{"id":"8JrcgYQXTBJvlaws","type":"feature","name":"Wildtouch","sort":300000,"system":{"description":"<p>You can perform harmless, subtle effects that involve nature—such as causing a f</p>","resource":null,"actions":[],"granter":{"id":"bGvsh1LpMpNnQrqc","type":"class","multiclass":false,"identifier":"class"}}},
+{"id":"hHqJYh4WNu9FyKB2","type":"subclass","name":"Warden of Renewal","sort":0,"system":{"featureState":1,"spellcastingTrait":"instinct","isMulticlass":false}},
+{"id":"8jniYJrgDZRaL5CN","type":"feature","name":"Clarity of Nature","sort":200000,"system":{"description":"<p>Once per long rest, you can create a space of natural serenity within Close range.</p>","resource":null,"actions":[{"cost":[],"uses":{"value":null,"max":"1","recovery":"longRest"}}],"granter":{"id":"hHqJYh4WNu9FyKB2","type":"subclass","multiclass":false,"identifier":"foundation"}}},
+{"id":"P8oII1Fy4JhKPaG3","type":"feature","name":"Regeneration","sort":300000,"system":{"description":"<p>Touch a creature and spend 3 Hope.</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":3}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"hHqJYh4WNu9FyKB2","type":"subclass","multiclass":false,"identifier":"foundation"}}},
+{"id":"7D3M89PnJWd0fMMw","type":"feature","name":"Regenerative Reach","sort":200000,"system":{"description":"<p>You can target creatures within Very Close range with your \"Regeneration\" feature.</p>","resource":null,"actions":[],"granter":{"id":"hHqJYh4WNu9FyKB2","type":"subclass","multiclass":false,"identifier":"specialization"}}},
+{"id":"f2bAxJZIWmmYTBBo","type":"feature","name":"Warden's Protection","sort":300000,"system":{"description":"<p>Once per long rest, spend 2 Hope to clear 2 Hit Points on 1d4 allies within Close range.</p>","resource":null,"actions":[{"cost":[],"uses":{"value":0,"max":"1","recovery":"longRest"}}],"granter":{"id":"hHqJYh4WNu9FyKB2","type":"subclass","multiclass":false,"identifier":"specialization"}}},
+{"id":"TwChigMixxar369Z","type":"feature","name":"Defender","sort":400000,"system":{"description":"<p>Your animal transformation embodies a healing guardian spirit.</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"hHqJYh4WNu9FyKB2","type":"subclass","multiclass":false,"identifier":"mastery"}}},
+{"id":"23OY2Asog33WPkv5","type":"ancestry","name":"Firbolg","sort":0,"system":{}},
+{"id":"3VAHKsNgaRiFJ5VJ","type":"feature","name":"Charge","sort":0,"system":{"description":"<p>When you succeed on an Agility Roll to move from Far or Very Far range into Mele</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"23OY2Asog33WPkv5","type":"ancestry","multiclass":false,"identifier":"primary"}}},
+{"id":"czcbWUakv1U76bUa","type":"feature","name":"Unshakeable","sort":0,"system":{"description":"<p>When you would mark a Stress, roll a d6.</p>","resource":null,"actions":[],"granter":{"id":"23OY2Asog33WPkv5","type":"ancestry","multiclass":false,"identifier":"secondary"}}},
+{"id":"7uvVVIxjALHEmsIw","type":"community","name":"Wanderborne","sort":0,"system":{}},
+{"id":"mKOmvN7gLmy5QTPN","type":"feature","name":"Nomadic Pack","sort":0,"system":{"description":"<p>Add a Nomadic Pack to your inventory.</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":1}],"uses":{"value":null,"max":"1","recovery":"session"}}],"granter":{"id":"7uvVVIxjALHEmsIw","type":"community","multiclass":false}}},
+{"id":"8jmTZJUpdYyRLOTD","type":"domainCard","name":"Vicious Entangle","sort":0,"system":{"domain":"sage","level":1,"type":"spell","recallCost":1,"inVault":false,"description":"<p>Make a Spellcast Roll against a target within Far range.</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"lCQ7qeHMSe5nN9FF","type":"domainCard","name":"Wall Walk","sort":0,"system":{"domain":"arcana","level":1,"type":"spell","recallCost":1,"inVault":false,"description":"<p>Spend a Hope to allow a creature you can touch to climb on walls and ceilings as</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"gLQ3XBZkWO0L6LGm","type":"weapon","name":"Shortstaff","sort":0,"system":{"equipped":true,"secondary":false,"burden":"oneHanded","quantity":1,"attack":{"name":"Attack","range":"close","roll":{"trait":"instinct"},"damage":{"main":{"type":["magical"],"value":{"multiplier":"prof","flatMultiplier":1,"dice":"d8","bonus":1,"custom":{"enabled":false,"formula":""}}}}},"itemFeatures":{}}},
+{"id":"2swiUyAdEqZjpMOT","type":"weapon","name":"Round Shield","sort":0,"system":{"equipped":false,"secondary":true,"burden":"oneHanded","quantity":1,"attack":{"name":"Attack","range":"melee","roll":{"trait":"strength"},"damage":{"main":{"type":["physical"],"value":{"multiplier":"prof","flatMultiplier":1,"dice":"d4","bonus":null,"custom":{"enabled":false,"formula":""}}}}},"itemFeatures":{"protective":{"value":"protective"}}}},
+{"id":"V0yqTyMu7KkAgHBD","type":"armor","name":"Leather Armor","sort":0,"system":{"equipped":true,"quantity":1,"baseThresholds":{"major":6,"severe":13},"armor":{"current":0,"max":3},"itemFeatures":{}}}
+],
+"system": {
+"levelData": {"level":{"current":1,"changed":1},"levelups":{}},
+"class": {"value":"bGvsh1LpMpNnQrqc","subclass":"hHqJYh4WNu9FyKB2"},
+"multiclass": {"value":null,"subclass":null},
+"ancestry": "23OY2Asog33WPkv5",
+"community": "7uvVVIxjALHEmsIw",
+"armor": "V0yqTyMu7KkAgHBD",
+"domains": ["sage","arcana"],
+"traits": {"agility":{"value":1,"tierMarked":false},"strength":{"value":0,"tierMarked":false},"finesse":{"value":1,"tierMarked":false},"instinct":{"value":2,"tierMarked":false},"presence":{"value":0,"tierMarked":false},"knowledge":{"value":0,"tierMarked":false}},
+"proficiency": 1,
+"evasion": 10,
+"armorScore": {"max":3,"value":0},
+"damageThresholds": {"major":7,"severe":14},
+"resources": {"hitPoints":{"value":0,"max":6},"stress":{"value":0,"max":6},"hope":{"value":2,"max":6},"armor":{"value":0,"max":3}},
+"experiences": {},
+"gold": {"coins":0,"handfuls":1,"bags":0,"chests":0},
+"scars": 0,
+"biography": {"background":"<p>Why was the community you grew up in so reliant on nature and its creatures?Who</p>","connections":"<p>What did you confide in me that makes me leap into danger for you every time?Wha</p>","characteristics":{}},
+"companion": null
+}
+},
+"expected": {
+"identity": {
+"level": 1,
+"pronouns": "",
+"class": "Druid",
+"subclass": "Warden of Renewal",
+"multiclass": "",
+"multiclassSubclass": "",
+"ancestry": "Firbolg",
+"community": "Wanderborne",
+"domains": ["sage","arcana"],
+"spellcastTrait": "instinct",
+"subclassStage": 1
+},
+"traits": {
+"agility": {"value":1,"marked":false},
+"strength": {"value":0,"marked":false},
+"finesse": {"value":1,"marked":false},
+"instinct": {"value":2,"marked":false},
+"presence": {"value":0,"marked":false},
+"knowledge": {"value":0,"marked":false}
+},
+"defense": {
+"evasion": 10,
+"armorScore": 3,
+"major": 7,
+"severe": 14,
+"hpMax": 6,
+"stressMax": 6,
+"massiveDamage": false
+},
+"proficiency": 1,
+"experiences": [],
+"weapons": [
+{"ext":"gLQ3XBZkWO0L6LGm","name":"Shortstaff","slot":"primary","trait":"instinct","range":"close","die":8,"bonus":1,"damageType":"magical","burden":"oneHanded","feature":""},
+{"ext":"2swiUyAdEqZjpMOT","name":"Round Shield","slot":"pack","trait":"strength","range":"melee","die":4,"bonus":0,"damageType":"physical","burden":"oneHanded","feature":"Protective"}
+],
+"armor": {
+"name": "Leather Armor",
+"baseMajor": 6,
+"baseSevere": 13,
+"baseScore": 3,
+"feature": ""
+},
+"features": [
+{"ext":"3VAHKsNgaRiFJ5VJ","name":"Charge","source":"ancestry","text":"When you succeed on an Agility Roll to move from Far or Very Far range into Mele","counter":null},
+{"ext":"czcbWUakv1U76bUa","name":"Unshakeable","source":"ancestry","text":"When you would mark a Stress, roll a d6.","counter":null},
+{"ext":"mKOmvN7gLmy5QTPN","name":"Nomadic Pack","source":"community","text":"Add a Nomadic Pack to your inventory.","hopeCost":1,"counter":{"max":1,"recovery":"session"}},
+{"ext":"yAUklII9A53SMLe7","name":"Evolution","source":"hope","text":"Spend 3 Hope to transform into a Beastform without marking a Stress.","hopeCost":3,"counter":null},
+{"ext":"j1sjiw1iVBUqT2Mo","name":"Beastform","source":"class","text":"Mark a Stress to magically transform into a creature of your tier or lower from the Beastform list.","counter":null},
+{"ext":"8jniYJrgDZRaL5CN","name":"Clarity of Nature","source":"subclass","stage":1,"text":"Once per long rest, you can create a space of natural serenity within Close range.","counter":{"max":1,"recovery":"longRest"}},
+{"ext":"7D3M89PnJWd0fMMw","name":"Regenerative Reach","source":"subclass","stage":2,"text":"You can target creatures within Very Close range with your \"Regeneration\" feature.","counter":null},
+{"ext":"8JrcgYQXTBJvlaws","name":"Wildtouch","source":"class","text":"You can perform harmless, subtle effects that involve nature—such as causing a f","counter":null},
+{"ext":"P8oII1Fy4JhKPaG3","name":"Regeneration","source":"subclass","stage":1,"text":"Touch a creature and spend 3 Hope.","hopeCost":3,"counter":null},
+{"ext":"f2bAxJZIWmmYTBBo","name":"Warden's Protection","source":"subclass","stage":2,"text":"Once per long rest, spend 2 Hope to clear 2 Hit Points on 1d4 allies within Close range.","counter":{"max":1,"recovery":"longRest"}},
+{"ext":"TwChigMixxar369Z","name":"Defender","source":"subclass","stage":3,"text":"Your animal transformation embodies a healing guardian spirit.","counter":null}
+],
+"cards": [
+{"ext":"8jmTZJUpdYyRLOTD","name":"Vicious Entangle","domain":"sage","level":1,"type":"spell","recall":1,"text":"Make a Spellcast Roll against a target within Far range.","counter":null},
+{"ext":"lCQ7qeHMSe5nN9FF","name":"Wall Walk","domain":"arcana","level":1,"type":"spell","recall":1,"text":"Spend a Hope to allow a creature you can touch to climb on walls and ceilings as","counter":null}
+],
+"items": [],
+"levelUps": {},
+"companions": [],
+"story": {
+"background": [{"ext":"background","question":"","answer":"Why was the community you grew up in so reliant on nature and its creatures?Who"}],
+"connections": [{"ext":"connections","question":"","answer":"What did you confide in me that makes me leap into danger for you every time?Wha"}]
+},
+"state": {
+"hp": 0,
+"stress": 0,
+"armor": 0,
+"hope": 2,
+"scars": 0,
+"gold": {"handfuls":1,"bags":0,"chest":0},
+"conditions": {},
+"otherState": "",
+"loadout": {"8jmTZJUpdYyRLOTD":true,"lCQ7qeHMSe5nN9FF":true},
+"counters": {},
+"companions": {}
+}
+}
+},
+"brawler-level5": {
+"weaponFeatures": {},
+"armorFeatures": {},
+"warnings": [
+"LEDGER_TRIMMED:2"
+],
+"actor": {
+"id": "GIqK3zaPhIZQ65MD",
+"name": "Tarn Poing-de-Grès",
+"type": "character",
+"tier": 3,
+"cast": 0,
+"statuses": [],
+"effects": [],
+"appliedEffects": [],
+"items": [
+{"id":"WGU4aJIZ44ZjDIQf","type":"class","name":"Brawler","sort":0,"system":{"isMulticlass":false}},
+{"id":"LPoEVlRBflejHrdu","type":"feature","name":"Square Up","sort":0,"system":{"description":"<p>Spend 3 Hope to intimidate a target within Close range, making them temporarily Vulnerable.</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":3}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"WGU4aJIZ44ZjDIQf","type":"class","multiclass":false,"identifier":"hope"}}},
+{"id":"oCMJLQZ0fJ9omiUV","type":"feature","name":"I Am the Weapon","sort":0,"system":{"description":"<p>Your barehanded attacks are as strong as any blade.</p>","resource":null,"actions":[],"granter":{"id":"WGU4aJIZ44ZjDIQf","type":"class","multiclass":false,"identifier":"class"}}},
+{"id":"eNI31GDDCbYkcMHH","type":"feature","name":"Combo Strike","sort":0,"system":{"description":"<p>After rolling damage on a successful attack with a Melee weapon, you can mark a</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"WGU4aJIZ44ZjDIQf","type":"class","multiclass":false,"identifier":"class"}}},
+{"id":"dHUtNyXC0t4PRJzi","type":"subclass","name":"Juggernaut","sort":0,"system":{"featureState":1,"spellcastingTrait":null,"isMulticlass":false}},
+{"id":"uuz6l3DbOmDyqzbw","type":"feature","name":"Rugged","sort":0,"system":{"description":"<p>Gain a permanent +3 bonus to your Severe damage threshold.</p>","resource":null,"actions":[],"granter":{"id":"dHUtNyXC0t4PRJzi","type":"subclass","multiclass":false,"identifier":"foundation"}}},
+{"id":"wcxPVdMXeZWkmJTm","type":"feature","name":"Overwhelm","sort":0,"system":{"description":"<p>When you succeed on an attack against a target, you can spend a Hope to throw th</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":1}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"dHUtNyXC0t4PRJzi","type":"subclass","multiclass":false,"identifier":"foundation"}}},
+{"id":"BiZYELkbIM2kOZxi","type":"feature","name":"Surrounded","sort":0,"system":{"description":"<p>When you make an attack with a Melee weapon, you can spend any number of Hope to</p>","resource":null,"actions":[{"cost":[{"key":"hope","value":1}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"dHUtNyXC0t4PRJzi","type":"subclass","multiclass":false,"identifier":"specialization"}}},
+{"id":"hIOlAbPxkjyvpfP3","type":"feature","name":"Eye for an Eye","sort":0,"system":{"description":"<p>Once per rest when an adversary within Melee range forces you to mark any number</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"1","recovery":"shortRest"}}],"granter":{"id":"dHUtNyXC0t4PRJzi","type":"subclass","multiclass":false,"identifier":"specialization"}}},
+{"id":"sLCt1o88tBeenqwz","type":"feature","name":"Pummeljoy","sort":0,"system":{"description":"<p>When you critically succeed on a Melee weapon attack, you gain an additional Hop</p>","resource":null,"actions":[],"granter":{"id":"dHUtNyXC0t4PRJzi","type":"subclass","multiclass":false,"identifier":"mastery"}}},
+{"id":"abbgCQhqNvr3UZ0I","type":"feature","name":"Not Done Yet","sort":0,"system":{"description":"<p>When you take Severe damage, you can gain a Hope or clear a Stress.</p>","resource":null,"actions":[],"granter":{"id":"dHUtNyXC0t4PRJzi","type":"subclass","multiclass":false,"identifier":"mastery"}}},
+{"id":"1iOQMXAZOkZEDSUr","type":"ancestry","name":"Human","sort":0,"system":{}},
+{"id":"fmKdEExyvSSqdLwH","type":"feature","name":"High Stamina","sort":0,"system":{"description":"<p>Gain an additional Stress slot at character creation.</p>","resource":null,"actions":[],"granter":{"id":"1iOQMXAZOkZEDSUr","type":"ancestry","multiclass":false,"identifier":"primary"}}},
+{"id":"sncxZMxvE0XYAMgz","type":"feature","name":"Adaptability","sort":0,"system":{"description":"<p>When you fail a roll that utilized one of your Experiences, you can mark a Stress to reroll.</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}],"granter":{"id":"1iOQMXAZOkZEDSUr","type":"ancestry","multiclass":false,"identifier":"secondary"}}},
+{"id":"wcSEQhlru8QTgops","type":"community","name":"Slyborne","sort":0,"system":{}},
+{"id":"1MV8akTzHCSngSdH","type":"feature","name":"Scoundrel","sort":0,"system":{"description":"<p>You have advantage on rolls to negotiate with criminals, detect lies, or find a safe place to hide.</p>","resource":null,"actions":[],"granter":{"id":"wcSEQhlru8QTgops","type":"community","multiclass":false}}},
+{"id":"KCknD9U9BTDGvJx1","type":"domainCard","name":"Bare Bones","sort":0,"system":{"domain":"valor","level":1,"type":"ability","recallCost":0,"inVault":false,"description":"<p>When you choose not to equip armor, you have a base Armor Score of 3 + your Stre</p>","resource":null,"actions":[]}},
+{"id":"jK1Y9xVBLf1UjKTj","type":"domainCard","name":"I See It Coming","sort":0,"system":{"domain":"bone","level":1,"type":"ability","recallCost":1,"inVault":false,"description":"<p>When you're targeted by an attack made from beyond Melee range, you can mark a S</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"Lzbp4VSgqRbzx3HM","type":"domainCard","name":"Body Basher","sort":0,"system":{"domain":"valor","level":2,"type":"ability","recallCost":1,"inVault":true,"description":"<p>You use the full force of your body in a fight.</p>","resource":null,"actions":[]}},
+{"id":"sBYTiI843g2Gcw6w","type":"domainCard","name":"Brace","sort":3400000,"system":{"domain":"bone","level":3,"type":"ability","recallCost":1,"inVault":true,"description":"<p>When you mark an Armor Slot to reduce incoming damage, you can mark a Stress to</p>","resource":null,"actions":[]}},
+{"id":"lDqyvUm9MoAutgeY","type":"domainCard","name":"Boost","sort":3400000,"system":{"domain":"bone","level":4,"type":"ability","recallCost":1,"inVault":true,"description":"<p>Mark a Stress to boost off a willing ally within Close range, fling yourself int</p>","resource":null,"actions":[{"cost":[{"key":"stress","value":1}],"uses":{"value":null,"max":"","recovery":null}}]}},
+{"id":"gZgitiEZc63iz1Hl","type":"domainCard","name":"Armorer","sort":3400000,"system":{"domain":"valor","level":5,"type":"ability","recallCost":1,"inVault":true,"description":"<p>While you're wearing armor, gain a +1 bonus to your Armor Score.During a rest, w</p>","resource":null,"actions":[]}}
+],
+"system": {
+"levelData": {"level":{"current":5,"changed":5},"levelups":{"2":{"selections":[{"tier":2,"level":2,"optionKey":"UXJXoQH2UH12UaWS","type":"dice","checkboxNr":1,"minCost":1,"value":null,"amount":null},{"tier":2,"level":2,"optionKey":"hitPoint","type":"hitPoint","checkboxNr":1,"minCost":1,"value":1,"amount":null}]},"3":{"selections":[{"tier":2,"level":3,"optionKey":"stress","type":"stress","checkboxNr":1,"minCost":1,"value":1,"amount":null},{"tier":2,"level":3,"optionKey":"evasion","type":"evasion","checkboxNr":1,"minCost":1,"value":1,"amount":null}]},"4":{"selections":[{"tier":2,"level":4,"optionKey":"hitPoint","type":"hitPoint","checkboxNr":2,"minCost":1,"value":1,"amount":null},{"tier":2,"level":4,"optionKey":"experience","type":"experience","checkboxNr":1,"minCost":1,"value":1,"amount":2}]},"5":{"selections":[{"tier":2,"level":5,"optionKey":"trait","type":"trait","checkboxNr":1,"minCost":1,"value":null,"amount":2},{"tier":3,"level":5,"optionKey":"hitPoint","type":"hitPoint","checkboxNr":1,"minCost":1,"value":1,"amount":null}]}}},
+"class": {"value":"WGU4aJIZ44ZjDIQf","subclass":"dHUtNyXC0t4PRJzi"},
+"multiclass": {"value":null,"subclass":null},
+"ancestry": "1iOQMXAZOkZEDSUr",
+"community": "wcSEQhlru8QTgops",
+"armor": null,
+"domains": ["valor","bone"],
+"traits": {"agility":{"value":2,"tierMarked":false},"strength":{"value":3,"tierMarked":false},"finesse":{"value":0,"tierMarked":false},"instinct":{"value":0,"tierMarked":false},"presence":{"value":0,"tierMarked":false},"knowledge":{"value":0,"tierMarked":false}},
+"proficiency": 3,
+"evasion": 12,
+"armorScore": {"max":6,"value":0},
+"damageThresholds": {"major":18,"severe":39},
+"resources": {"hitPoints":{"value":0,"max":9},"stress":{"value":0,"max":8},"hope":{"value":2,"max":6},"armor":{"value":0,"max":6}},
+"experiences": {"bAxxDh0LCH0HBGCz":{"name":"Docker","value":3},"BjTOFaod1EZTxLr9":{"name":"Videur","value":3},"3l1j4Jru1MycQpHl":{"name":"Champion","value":2}},
+"gold": {"coins":0,"handfuls":1,"bags":0,"chests":0},
+"scars": 0,
+"biography": {"background":"<p>Where did you spend time during your formative years that taught you, directly o</p>","connections":"<p>What is one thing we're both afraid of?What do I rely on you for during our travels?</p>","characteristics":{}},
+"companion": null
+}
+},
+"expected": {
+"identity": {
+"level": 5,
+"pronouns": "",
+"class": "Brawler",
+"subclass": "Juggernaut",
+"multiclass": "",
+"multiclassSubclass": "",
+"ancestry": "Human",
+"community": "Slyborne",
+"domains": ["valor","bone"],
+"spellcastTrait": "",
+"subclassStage": 1
+},
+"traits": {
+"agility": {"value":2,"marked":false},
+"strength": {"value":3,"marked":false},
+"finesse": {"value":0,"marked":false},
+"instinct": {"value":0,"marked":false},
+"presence": {"value":0,"marked":false},
+"knowledge": {"value":0,"marked":false}
+},
+"defense": {
+"evasion": 12,
+"armorScore": 6,
+"major": 18,
+"severe": 39,
+"hpMax": 9,
+"stressMax": 8,
+"massiveDamage": false
+},
+"proficiency": 3,
+"experiences": [
+{"ext":"bAxxDh0LCH0HBGCz","name":"Docker","value":3},
+{"ext":"BjTOFaod1EZTxLr9","name":"Videur","value":3},
+{"ext":"3l1j4Jru1MycQpHl","name":"Champion","value":2}
+],
+"weapons": [],
+"armor": {
+"name": "",
+"baseMajor": 0,
+"baseSevere": 0,
+"baseScore": 0,
+"feature": ""
+},
+"features": [
+{"ext":"LPoEVlRBflejHrdu","name":"Square Up","source":"hope","text":"Spend 3 Hope to intimidate a target within Close range, making them temporarily Vulnerable.","hopeCost":3,"counter":null},
+{"ext":"oCMJLQZ0fJ9omiUV","name":"I Am the Weapon","source":"class","text":"Your barehanded attacks are as strong as any blade.","counter":null},
+{"ext":"eNI31GDDCbYkcMHH","name":"Combo Strike","source":"class","text":"After rolling damage on a successful attack with a Melee weapon, you can mark a","counter":null},
+{"ext":"uuz6l3DbOmDyqzbw","name":"Rugged","source":"subclass","stage":1,"text":"Gain a permanent +3 bonus to your Severe damage threshold.","counter":null},
+{"ext":"wcxPVdMXeZWkmJTm","name":"Overwhelm","source":"subclass","stage":1,"text":"When you succeed on an attack against a target, you can spend a Hope to throw th","hopeCost":1,"counter":null},
+{"ext":"BiZYELkbIM2kOZxi","name":"Surrounded","source":"subclass","stage":2,"text":"When you make an attack with a Melee weapon, you can spend any number of Hope to","hopeCost":1,"counter":null},
+{"ext":"hIOlAbPxkjyvpfP3","name":"Eye for an Eye","source":"subclass","stage":2,"text":"Once per rest when an adversary within Melee range forces you to mark any number","counter":{"max":1,"recovery":"shortRest"}},
+{"ext":"sLCt1o88tBeenqwz","name":"Pummeljoy","source":"subclass","stage":3,"text":"When you critically succeed on a Melee weapon attack, you gain an additional Hop","counter":null},
+{"ext":"abbgCQhqNvr3UZ0I","name":"Not Done Yet","source":"subclass","stage":3,"text":"When you take Severe damage, you can gain a Hope or clear a Stress.","counter":null},
+{"ext":"fmKdEExyvSSqdLwH","name":"High Stamina","source":"ancestry","text":"Gain an additional Stress slot at character creation.","counter":null},
+{"ext":"sncxZMxvE0XYAMgz","name":"Adaptability","source":"ancestry","text":"When you fail a roll that utilized one of your Experiences, you can mark a Stress to reroll.","counter":null},
+{"ext":"1MV8akTzHCSngSdH","name":"Scoundrel","source":"community","text":"You have advantage on rolls to negotiate with criminals, detect lies, or find a safe place to hide.","counter":null}
+],
+"cards": [
+{"ext":"KCknD9U9BTDGvJx1","name":"Bare Bones","domain":"valor","level":1,"type":"ability","recall":0,"text":"When you choose not to equip armor, you have a base Armor Score of 3 + your Stre","counter":null},
+{"ext":"jK1Y9xVBLf1UjKTj","name":"I See It Coming","domain":"bone","level":1,"type":"ability","recall":1,"text":"When you're targeted by an attack made from beyond Melee range, you can mark a S","counter":null},
+{"ext":"Lzbp4VSgqRbzx3HM","name":"Body Basher","domain":"valor","level":2,"type":"ability","recall":1,"text":"You use the full force of your body in a fight.","counter":null},
+{"ext":"sBYTiI843g2Gcw6w","name":"Brace","domain":"bone","level":3,"type":"ability","recall":1,"text":"When you mark an Armor Slot to reduce incoming damage, you can mark a Stress to","counter":null},
+{"ext":"lDqyvUm9MoAutgeY","name":"Boost","domain":"bone","level":4,"type":"ability","recall":1,"text":"Mark a Stress to boost off a willing ally within Close range, fling yourself int","counter":null},
+{"ext":"gZgitiEZc63iz1Hl","name":"Armorer","domain":"valor","level":5,"type":"ability","recall":1,"text":"While you're wearing armor, gain a +1 bonus to your Armor Score.During a rest, w","counter":null}
+],
+"items": [],
+"levelUps": {
+"2": {"hitPoint":1},
+"3": {"stress":1,"evasion":1},
+"4": {"hitPoint":1,"experience":1},
+"5": {"tier2":{"trait":1},"hitPoint":1}
+},
+"companions": [],
+"story": {
+"background": [{"ext":"background","question":"","answer":"Where did you spend time during your formative years that taught you, directly o"}],
+"connections": [{"ext":"connections","question":"","answer":"What is one thing we're both afraid of?What do I rely on you for during our travels?"}]
+},
+"state": {
+"hp": 0,
+"stress": 0,
+"armor": 0,
+"hope": 2,
+"scars": 0,
+"gold": {"handfuls":1,"bags":0,"chest":0},
+"conditions": {},
+"otherState": "",
+"loadout": {"KCknD9U9BTDGvJx1":true,"jK1Y9xVBLf1UjKTj":true},
+"counters": {},
+"companions": {}
+}
+}
+}
+}
+}

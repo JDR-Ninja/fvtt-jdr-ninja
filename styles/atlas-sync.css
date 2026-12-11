@@ -66,6 +66,11 @@
 .jdr-ninja-atlas .jn-group > select { flex: 0 1 auto; width: auto; max-width: 15rem; }
 .jdr-ninja-atlas .jn-row > .jn-row-reason { grid-column: 1 / -1; margin: 0; }
 .jdr-ninja-atlas .jn-row .notice { padding-block: 0.25rem; }
+/* What the site said about a character's play sheet: the line and its « Détail » button, the list under them. */
+.jdr-ninja-atlas .jn-play-sheet { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+.jdr-ninja-atlas .jn-play-sheet > p { flex: 1 1 16rem; min-width: 0; }
+.jdr-ninja-atlas .jn-play-sheet > button { flex: none; width: auto; }
+.jdr-ninja-atlas .jn-play-sheet > ul { flex: 1 1 100%; margin: 0; padding-inline-start: 1.25rem; overflow-wrap: anywhere; }
 .jdr-ninja-atlas .jn-row-action { min-width: 0; width: 100%; }
 .jdr-ninja-atlas .jn-row-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.35rem; flex-wrap: wrap; }
 .jdr-ninja-atlas .jn-row-actions > button:not(.jn-icon-button) { width: auto; }

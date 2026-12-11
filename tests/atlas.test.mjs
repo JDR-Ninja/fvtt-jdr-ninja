@@ -5,6 +5,7 @@ import Handlebars from "handlebars";
 import { AtlasApi, cancelAtlasRequests } from "../scripts/atlas/api.js";
 import { pushActor, createActor, resultMessage } from "../scripts/atlas/sync.js";
 import { getLink, setLink, clearLink } from "../scripts/atlas/flags.js";
+import { stubFullSheets } from "./full-sheet-stub.mjs";
 import { MAX_WRITE_BODY_BYTES, WRITE_BODY_HEADROOM_BYTES } from "../scripts/atlas/constants.js";
 
 class App {
@@ -92,6 +93,7 @@ beforeEach(() => {
     return reply({ status: "OK", syncedAtUtc: "2026-10-03T12:00:00Z", portrait: "unchanged" });
   };
   AtlasSyncApp.instance = null;
+  stubFullSheets();
 });
 
 afterEach(() => { cancelAtlasRequests(); globalThis.fetch = originalFetch; });

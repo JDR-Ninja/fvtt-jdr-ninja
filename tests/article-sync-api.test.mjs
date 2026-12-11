@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { AtlasApi, atlasRequest, cancelAtlasRequests } from "../scripts/atlas/api.js";
 import { pushActor, createActor } from "../scripts/atlas/sync.js";
 import { rulesEdition } from "../scripts/atlas/converter.js";
+import { stubFullSheets } from "./full-sheet-stub.mjs";
 import { managedByOf, characterPushOptions, routineCharacterPlan, isManagedOnSite } from "../scripts/atlas/sync/characters.js";
 import { createTransport } from "../scripts/atlas/sync/transport.js";
 import { refusalKey, cursorExpiredKey } from "../scripts/atlas/sync/keys.js";
@@ -28,10 +29,11 @@ beforeEach(() => {
   rules = "modern"; requests = [];
   globalThis.game = {
     user: { isGM: true }, modules: new Map(), system: { id: "dnd5e", version: "5.3.0" },
-    settings: { get: (m, key) => { if (m === "dnd5e") { if (rules === undefined) throw new Error("not registered"); return rules; } return settings.get(key); }, set: async () => {} },
+    settings: { get: (m, key) => { if (m === "dnd5e") { if (rules === undefined) throw new Error("not registered"); return rules; } return settings.get(key); }, set: async (_m, key, value) => { settings.set(key, value); } },
     i18n: { localize: key => key, format: key => key, lang: "fr" }
   };
   globalThis.fetch = async (url, options) => { requests.push({ url, options, body: options?.body ? JSON.parse(options.body) : null }); return reply({ contractVersion: 2, status: "OK", syncedAtUtc: "2026-11-28T12:00:00Z" }); };
+  stubFullSheets();
 });
 afterEach(() => { cancelAtlasRequests(); globalThis.fetch = originalFetch; });
 
@@ -129,14 +131,14 @@ test("the site's 409 CHARACTER_MANAGED_ON_SITE comes back as a status, nothing i
   assert.equal(pc.flags["jdr-ninja"].atlasLink.syncedAtUtc, undefined);
 });
 
-test("a dnd5e push carries rulesEdition: 2024 for modern, 2014 for legacy or a missing setting; never fullSheet", async () => {
+test("a dnd5e push carries rulesEdition: 2024 for modern, 2014 for legacy or a missing setting; and its full sheet", async () => {
   const pc = actor("pc");
   await pushActor(pc);
   rules = "legacy"; await pushActor(pc);
   rules = undefined; await pushActor(pc);
   await createActor(actor("new", null), "campaign", false);
   assert.deepEqual(requests.map(r => r.body.rulesEdition), ["2024", "2014", "2014", "2014"]);
-  assert.ok(requests.every(r => !("fullSheet" in r.body)));
+  assert.ok(requests.every(r => r.body.fullSheet.system === "dnd5e" && r.body.fullSheet.version === 1));
   assert.equal(rulesEdition("pf2e"), undefined);
 });
 

@@ -11,7 +11,7 @@ const { AtlasSyncApp } = await import("../scripts/atlas/sync-app.js");
 const { setAtlasEngineProvider } = await import("../scripts/atlas/window/engine.js");
 const { cancelAtlasRequests } = await import("../scripts/atlas/api.js");
 const { getLink } = await import("../scripts/atlas/flags.js");
-const { buildSheetPayload, sheetFingerprint } = await import("../scripts/atlas/converter.js");
+const { sheetFingerprint } = await import("../scripts/atlas/converter.js");
 const { createSheetWatch, sheetWatch, useSheetWatch, registerSheetHooks, sheetHasChanged } = await import("../scripts/atlas/sheet-watch.js");
 const { atlasTodoCount } = await import("../scripts/atlas/window/wiring.js");
 
@@ -52,7 +52,7 @@ afterEach(async () => {
 /** A linked character whose last push sent its sheet as it is now (`hash: false` is a link written by module 0.6.0, with none). */
 function pushedActor(id, { name, hash = true, managed = false } = {}) {
   const actor = addActor(env, id, { name: name ?? `Perso ${id}`, syncedAtUtc: "2026-11-01T10:00:00Z" });
-  if (hash) getLink(actor).sheetHash = sheetFingerprint(buildSheetPayload(actor));
+  if (hash) getLink(actor).sheetHash = sheetFingerprint(actor);
   site.targets.set(`atlas-${id}`, target(id, managed ? { managedBy: "site" } : {}));
   return actor;
 }
@@ -107,7 +107,7 @@ test("a link written by module 0.6.0 has no fingerprint: its character is not li
   // The next push sends the sheet and keeps its fingerprint: from then on a change is seen.
   const result = await (await import("../scripts/atlas/sync.js")).pushActor(old);
   assert.equal(result.ok, true, result.status);
-  assert.equal(getLink(old).sheetHash, sheetFingerprint(buildSheetPayload(old)));
+  assert.equal(getLink(old).sheetHash, sheetFingerprint(old));
   assert.equal(sheetHasChanged(old), false);
   old.system = { attributes: { hp: { value: 1, max: 12 } } };
   assert.equal(sheetHasChanged(old), true);
@@ -141,7 +141,7 @@ test("« Synchroniser » sends the ticked sheets through the quick lane's pace w
   const pushes = requests.filter(request => /\/characters\/atlas-/.test(request.url));
   assert.deepEqual(pushes.map(request => request.url.split("/").pop()).sort(), ["atlas-one", "atlas-two"], "the unticked one is not sent");
   assert(engine.calls.some(call => call[0] === "sync" && call[1].length === 1 && call[1][0][0] === "article:site"), "the engine only gets the article rows");
-  assert.equal(getLink(one).sheetHash, sheetFingerprint(buildSheetPayload(one)));
+  assert.equal(getLink(one).sheetHash, sheetFingerprint(one));
   assert.deepEqual(rowIds(app), ["character:skipped"], "sent: gone; unticked: still waiting");
   assert.equal(app._runNote.text, FR("sync.queue.summary").replace("{received}", "1").replace("{sent}", "2"));
   assert.equal(atlasTodoCount(), 1, "Connections counts what still waits: the one left");
@@ -185,7 +185,7 @@ test("the pace of the quick lane holds: a ticket is waited out and a rate limit 
   assert(order.indexOf("t1") < order.indexOf("atlas-two"), "and waited out before the next character leaves");
   assert.equal(calls, 2, "a rate limit is asked again");
   assert.notEqual(getLink(one).sheetHash, before);
-  assert.equal(getLink(two).sheetHash, sheetFingerprint(buildSheetPayload(two)));
+  assert.equal(getLink(two).sheetHash, sheetFingerprint(two));
   assert.deepEqual(rowIds(app), []);
   assert.equal(app._run, null);
 });
@@ -199,7 +199,7 @@ test("a creation keeps the fingerprint too, so a character just created from Fou
   };
   const result = await createActor(actor, "campaign", false);
   assert.equal(result.ok, true);
-  assert.equal(getLink(actor).sheetHash, sheetFingerprint(buildSheetPayload(actor)));
+  assert.equal(getLink(actor).sheetHash, sheetFingerprint(actor));
   assert.equal(sheetHasChanged(actor), false);
 });
 

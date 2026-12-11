@@ -64,17 +64,18 @@ test("settings keep the account credential client-scoped and everything Atlas wo
   game.settings = { register: (_module, key, options) => settings.push({ key, ...options }),
     registerMenu: (_module, key, options) => { if (key === "connections") menu = options; } };
   try { registerSettings({ menus: { connections: ConnectionPanel } }); } finally { game.settings = previous; }
-  assert.equal(settings.length, 24);
+  assert.equal(settings.length, 25);
   // Atlas has no credential setting: the account's token and address are the only ones. Its own settings are the world, the
-  // exclusions, the secrets switch, the state of a new article, the live job and the one-time notice.
+  // exclusions, the secrets switch, the state of a new article, the live job and the one-time notice,
+  // plus the GM's language on the site, which belongs to the account and stays in the browser with it.
   assert.deepEqual(settings.map(setting => setting.key).filter(key => key.startsWith("atlas")).sort(),
     ["atlasAccountNotice", "atlasCampaignId", "atlasEnabled", "atlasExclusions", "atlasIncludeSecrets", "atlasLiveJobId",
-      "atlasMarkClaimable", "atlasNewArticleAccess", "atlasWorldId"]);
+      "atlasMarkClaimable", "atlasNewArticleAccess", "atlasSheetLocale", "atlasWorldId"]);
   const byKey = key => settings.find(setting => setting.key === key);
   assert.deepEqual(["atlasExclusions", "atlasIncludeSecrets", "atlasNewArticleAccess", "atlasLiveJobId", "atlasWorldId"].map(key => [byKey(key).type, byKey(key).default]),
     [[Object, { types: [], articles: [] }], [Boolean, false], [String, "draft"], [String, ""], [String, ""]]);
   for (const setting of settings) {
-    assert.equal(setting.scope, setting.key === "variablesPersonal" ? "user" : setting.key === "variablesWorld" || setting.key.startsWith("atlas") ? "world" : "client");
+    assert.equal(setting.scope, setting.key === "variablesPersonal" ? "user" : setting.key === "variablesWorld" || (setting.key.startsWith("atlas") && setting.key !== "atlasSheetLocale") ? "world" : "client");
   }
   const toggle = settings.find(setting => setting.key === "atlasEnabled");
   assert.equal(toggle.type, Boolean);
@@ -107,7 +108,7 @@ test("the settings tab lists one line, Connections, and no setting of the module
         assert.equal(setting.name, undefined, key);
         assert.equal(setting.hint, undefined, key);
       }
-      assert.equal(settings.size, 24);
+      assert.equal(settings.size, 25);
     }
     // The saved values survive: keys, scopes, defaults, choices and callbacks are those of the native lines.
     const field = key => settings.get(key);

@@ -3,6 +3,7 @@ import { SETTINGS, STATUS, CONTRACT_VERSION } from "./constants.js";
 import { atlasAccess, invalidateAtlasWork } from "./availability.js";
 import { writeBody } from "./converter.js";
 import { requestJson } from "../auth/http.js";
+import { rememberSheetLocale } from "./sheet-locale.js";
 
 /** The response cap of the calls that may carry an article body (one document up to 1 MiB, plus its envelope). */
 export const ARTICLE_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -97,10 +98,13 @@ export const AtlasApi = {
   /** The Atlas worlds the account owns: `items` of `{ id, title, slug, languageCode, state, canSync, articleCount, campaignCount }`. */
   worlds(options) { return atlasRequest("/worlds", options); },
   campaigns(options) { return atlasRequest("/campaigns", { world: true, ...options }); },
-  characters(campaignId, { q = "", page = 1, pageSize = 50 } = {}) {
+  /** A page of a campaign's characters. Its answer also says the GM's language on the site, kept for the full sheets. */
+  async characters(campaignId, { q = "", page = 1, pageSize = 50, signal } = {}) {
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (q) params.set("q", q);
-    return atlasRequest(`/campaigns/${encodeURIComponent(campaignId)}/characters?${params}`, { world: true });
+    const result = await atlasRequest(`/campaigns/${encodeURIComponent(campaignId)}/characters?${params}`, { world: true, signal });
+    if (result.ok) await rememberSheetLocale(result.body?.sheetLocale);
+    return result;
   },
   push(atlasCharacterId, payload) {
     return atlasRequest(`/characters/${encodeURIComponent(atlasCharacterId)}`, { world: true, body: writeBody(payload) });

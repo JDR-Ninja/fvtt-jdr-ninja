@@ -1,22 +1,25 @@
 // « Fiche modifiée »: which linked characters have a sheet that changed since their last push.
 //
 // Each successful push or creation keeps the fingerprint of the sheet it sent on the actor's link (`sheetHash`, see
-// `sheetFingerprint` in converter.js). A character is listed when its link has one and the sheet as it stands now gives another.
-// A link written by module 0.6.0 has no fingerprint: that character is not listed until its next push, so nobody gets a wall of
-// rows after the update. A character managed on the site is never listed (its sheet is never sent from Foundry).
+// `sheetFingerprint` in converter.js). A character is listed when its link has one and the sheet as it stands now gives another,
+// or when the site answered that it waits for the full sheet (`fullSheetRequired`). Hit points, spent slots and the rest of the
+// state of play are not compared for the full sheet. A link written by module 0.6.0 has no fingerprint: that character is not
+// listed until its next push, so nobody gets a wall of rows after the update. A character managed on the site is never listed
+// (its sheet is never sent from Foundry).
 //
 // Reading a sheet means running the system's converter, so the answer is kept: it is computed for every linked character once
 // (`recompute`, when the window loads and at startup), then for one character only when a Foundry document of it changes
 // (`touch`, from the actor and item hooks, after a short pause so a burst of edits is read once). Nothing here runs per render.
 
-import { buildSheetPayload, sheetFingerprint } from "./converter.js";
+import { sheetFingerprint } from "./converter.js";
 import { getLink } from "./flags.js";
 import { isSyncableActor } from "./constants.js";
 import { idKey } from "./row-filter.js";
 
 /** True when the actor's sheet differs from the one its last push sent. `fingerprint` is a seam for tests. */
-export function sheetHasChanged(actor, { link = getLink(actor), fingerprint = a => sheetFingerprint(buildSheetPayload(a)) } = {}) {
+export function sheetHasChanged(actor, { link = getLink(actor), fingerprint = sheetFingerprint } = {}) {
   const baseline = link?.sheetHash;
+  if (link?.atlasCharacterId && link.fullSheetRequired === true) return true;
   if (!link?.atlasCharacterId || typeof baseline !== "string" || baseline === "") return false;
   try { return fingerprint(actor) !== baseline; } catch { return false; }
 }

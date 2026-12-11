@@ -72,6 +72,10 @@ export function registerSettings({ menus = {}, onAtlasChange = noop, onAtlasWorl
   game.settings.register(MODULE_ID, SETTINGS.atlasAccountNotice, {
     scope: "world", config: false, type: String, default: "",
   });
+  // The GM's language on the site, kept with the account it was read for: `{ account, locale, at }`.
+  game.settings.register(MODULE_ID, SETTINGS.atlasSheetLocale, {
+    scope: "client", config: false, type: Object, default: {},
+  });
   registerCreatureSettings(onCreaturesChange);
   registerOverlaySettings({ onSwitch: onOverlaySwitch, onPreference: onOverlayPreference });
   registerStreamDeckSettings(onStreamDeckChange);

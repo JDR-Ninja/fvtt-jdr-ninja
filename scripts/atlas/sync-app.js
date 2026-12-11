@@ -69,6 +69,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
       sync: AtlasSyncApp.prototype._sendCharacter, unlink: AtlasSyncApp.prototype._unlinkCharacter,
       create: AtlasSyncApp.prototype._createCharacter, link: AtlasSyncApp.prototype._linkCharacter,
       openCharacter: AtlasSyncApp.prototype._openCharacter, syncAll: AtlasSyncApp.prototype._syncAll,
+      playSheetRemarks: AtlasSyncApp.prototype._playSheetRemarks,
     },
   };
   static PARTS = { body: { template: `modules/${MODULE_ID}/templates/atlas-sync.hbs`, templates: [PAIRING_TEMPLATE, MENU_TEMPLATE, ...PARTS],
@@ -103,6 +104,8 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
   _lookup = { targets: new Map(), lookupReady: false };
   _syncErrors = new Map();
   _syncLevels = new Map();
+  /** The characters whose play sheet remarks are open under their row. */
+  _openRemarks = new Set();
   _roster = null;
   _rosterNote = null;
   _transport = null;
@@ -449,7 +452,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const models = rosterModels({ actors: game.actors, lookup: this._lookup, selectedCampaignId: this.selectedCampaignId });
       out.characters = charactersModel({ models, filters: this._filters, messages: this._syncErrors, levels: this._syncLevels,
         hasCampaign: s.campaigns.some(c => c.id === this.selectedCampaignId), canWrite: !this._busy && !this._roster && !this._run,
-        selectedId: this._selected.kind === "actor" ? this._selected.id : "", lookupReady: this._lookup.lookupReady, changedIds: new Set(sheetWatch().ids()) });
+        selectedId: this._selected.kind === "actor" ? this._selected.id : "", lookupReady: this._lookup.lookupReady, changedIds: new Set(sheetWatch().ids()), openRemarks: this._openRemarks });
       out.characters.claimable = game.settings.get(MODULE_ID, SETTINGS.markCreatedAsClaimable) === true;
       out.characters.claimableLabel = tr("sync.characters.claimable");
       out.characters.colName = tr("sync.rail.characters"); out.characters.colState = tr("sync.list.colState"); out.characters.colSent = tr("sync.characters.lastSent");
@@ -726,17 +729,20 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     // The rows that came out refused keep their reason under them; the others are back in their new state.
     this._results = new Map([...this._results].filter(([, one]) => one.result === "refused"));
     this._runNote = result.ok ? this._summaryNote(result.summary) : { level: "warning", text: localizeStatus(result.status) };
+    // A character that was sent has left this list: its remarks are under its row of « Personnages ».
+    if (result.playSheets?.length) this._runNote.text += ` ${trf("sync.playSheet.batchElsewhere", { names: result.playSheets.join(", ") })}`;
     await this._redraw();
   }
 
   /**
    * The ticked « Fiche modifiée » rows, sent like the roster sends: one character at a time through the quick lane's pace (the
    * transport waits out a ticket and a `retryAfterMs`), each row getting its result as it comes. `previous` is the engine's answer
-   * for the article rows (an empty one when there were none); the answer returned adds the characters to its results and summary.
+   * for the article rows (an empty one when there were none); the answer returned adds the characters to its results and summary,
+   * and in `playSheets` the names of those whose play sheet has something to read.
    */
   async _sendSheets(rows, previous, { controller, stamp, offset }) {
     const settle = this._settle(controller.signal);
-    const results = [...previous.results], summary = { ...previous.summary };
+    const results = [...previous.results], summary = { ...previous.summary }, playSheets = [];
     let stopped = null;
     for (const [index, row] of rows.entries()) {
       if (controller.signal.aborted || this._closed || !canContinue(stamp).ok) { stopped = STATUS.OPERATION_CANCELLED; break; }
@@ -752,6 +758,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this._closed) break;
         this._recordRowResult(actor, sent);
         sheetWatch().refresh(actor);
+        if (sent.playSheet) playSheets.push(actor.name);
         one = sent.ok ? { rowId: row.id, result: RESULT.sent }
           : { rowId: row.id, result: RESULT.refused, refusal: { code: sent.status, kind: "site", status: sent.status }, message: resultMessage(sent) };
         if (RECONNECT_STATUSES.has(sent.status)) { results.push(one); this._results.set(row.id, one); summary.refused++; summary.total++; stopped = sent.status; break; }
@@ -761,7 +768,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (one.result === RESULT.sent) summary.sent++; else summary.refused++;
       summary.total++;
     }
-    return { ...previous, ok: stopped === null, status: stopped ?? previous.status, results, summary };
+    return { ...previous, ok: stopped === null, status: stopped ?? previous.status, results, summary, playSheets };
   }
 
   _summaryNote(summary) {
@@ -1014,6 +1021,14 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (url) globalThis.open?.(url, "_blank", "noopener,noreferrer");
   }
 
+  /** « Détail » of a row: the remarks about the character's play sheet, shown or hidden. */
+  _playSheetRemarks(_event, target) {
+    const actor = this._actorFromTarget(target);
+    if (!actor) return undefined;
+    if (!this._openRemarks.delete(actor.id)) this._openRemarks.add(actor.id);
+    return this._redraw();
+  }
+
   /**
    * « Tout synchroniser »: the linked characters the filters show, one at a time through the quick lane's pace. A character
    * managed on the site is left out (its row says why). Closing the window or changing the connection stops the run.
@@ -1028,7 +1043,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const settle = this._settle(controller.signal);
     this._rosterNote = null; this._syncErrors.clear(); this._syncLevels.clear();
     let ok = 0;
-    const failures = [];
+    const failures = [], playSheets = [];
     try {
       for (let i = 0; i < push.length; i++) {
         const { actor, target } = push[i];
@@ -1041,9 +1056,11 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this._closed || !canContinue(stamp).ok) { this._rosterNote = { level: "warning", text: localizeStatus(STATUS.OPERATION_CANCELLED) }; return; }
         this._recordRowResult(actor, result);
         if (result.ok) ok++; else failures.push(actor.name);
+        if (result.playSheet) playSheets.push(actor.name);
       }
       this._rosterNote = { level: failures.length ? "warning" : "info",
         text: trf(failures.length ? "atlas.notify.batchDoneErrors" : "atlas.notify.batchDone", { ok, failed: failures.length, names: failures.join(", ") }) };
+      if (playSheets.length) this._rosterNote.text += ` ${trf("sync.playSheet.batch", { names: playSheets.join(", ") })}`;
     } finally {
       this._roster = null;
       if (!this._closed) await this._redraw();

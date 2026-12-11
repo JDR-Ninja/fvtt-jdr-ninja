@@ -2,12 +2,16 @@
  * Orchestration: glue the converter, the HTTP client and the actor flags together for the two write
  * paths (push an already-linked actor, create-on-sync an unlinked one). Each function returns the API
  * result envelope ({ ok, status, body }, plus `portraitNotice` when a too-large portrait was left out
- * of the request) and writes the flags back on success.
+ * of the request and `playSheet`, what the GM has to know about the full sheet) and writes the flags back on success.
  */
+
+import { MODULE_ID, SETTINGS } from "../constants.js";
 
 import { STATUS, PORTRAIT_OUTCOME, localizeStatus, localizeValidationError, formatRetryDelay, isSyncableActor } from "./constants.js";
 import { AtlasApi } from "./api.js";
-import { buildPayload, dropOversizedPortrait, portraitLimitMegabytes, sheetFingerprint } from "./converter.js";
+import { buildPayload, dropOversizedPortrait, portraitLimitMegabytes } from "./converter.js";
+import { playSheetOutcome, playSheetNotice, keepNotice } from "./full-sheet/remarks.js";
+import { sheetLocale } from "./sheet-locale.js";
 import { getLink, setLink, markSynced } from "./flags.js";
 import { atlasAccess, connectionStamp, canContinue, watchAtlasOperation } from "./availability.js";
 
@@ -28,9 +32,42 @@ function syncedPortraitHash(result, payload) {
     ? payload.portraitHash : undefined;
 }
 
-/** Adds the portrait notice to a result without touching the shared access/guard objects. */
-function withPortraitNotice(result, portraitTooLarge) {
-  return portraitTooLarge ? { ...result, portraitNotice: PORTRAIT_NOTICE.TOO_LARGE } : result;
+/**
+ * What a write adds to its result, without touching the shared access/guard objects: the portrait left out (with the size
+ * that would have fitted beside this sheet) and what the GM has to know about the full sheet.
+ */
+function withNotices(result, { payload, portraitTooLarge, playSheet }) {
+  return { ...result, ...(portraitTooLarge ? { portraitNotice: PORTRAIT_NOTICE.TOO_LARGE, portraitLimit: portraitLimitMegabytes(payload) } : {}),
+    ...(playSheet ? { playSheet } : {}) };
+}
+
+/**
+ * The language of the full sheet, with at most one request when none is known: a page of one character of any campaign of
+ * the world, since the answer is the GM's own setting. The character's campaign first, then the one chosen in the window;
+ * only without either is the character looked up.
+ */
+function readSheetLocale({ campaignId, atlasCharacterId, signal }) {
+  return () => sheetLocale(async () => {
+    let campaign = campaignId || game.settings.get(MODULE_ID, SETTINGS.atlasCampaignId);
+    if (!campaign && atlasCharacterId) campaign = (await AtlasApi.lookup([atlasCharacterId])).body?.items?.[0]?.campaignId;
+    if (campaign && !signal.aborted) await AtlasApi.characters(campaign, { pageSize: 1, signal });
+  });
+}
+
+/** Keeps on the link what a successful write has to remember, and gives what the GM has to know about the full sheet. */
+async function recordWrite(actor, result, { payload, sheetHash, fullSheet }) {
+  const outcome = playSheetOutcome(fullSheet, result.body.fullSheet);
+  await markSynced(actor, {
+    syncedAtUtc: result.body.syncedAtUtc ?? new Date().toISOString(),
+    portraitHash: syncedPortraitHash(result, payload),
+    sheetHash,
+    fullSheetRequired: outcome?.required,
+  });
+  const notice = playSheetNotice(outcome, actor);
+  keepNotice(actor, notice);
+  // The codes and the paths, for a report: the GM reads neither.
+  if (notice) console.warn(`${MODULE_ID} | play sheet of ${actor.name}`, outcome);
+  return notice;
 }
 
 /**
@@ -61,8 +98,9 @@ async function withActor(actor, action) {
  * follows a link the GM just confirmed sets. The site answers the same 409 when it is asked anyway.
  * `settle` runs the request through the quick lane's pace (`createTransport(...).call`): a window that sends several
  * characters passes it, so a ticket is waited out before the link is marked synced. The default sends the request as it is.
+ * `campaignId` is the campaign of the Atlas character, when the caller knows it.
  */
-export async function pushActor(actor, { managedBy, takeOver = false, settle = send => send() } = {}) {
+export async function pushActor(actor, { managedBy, takeOver = false, campaignId, settle = send => send() } = {}) {
   return withActor(actor, async (stamp, signal) => {
     const link = getLink(actor);
     if (!link?.atlasCharacterId) {
@@ -71,30 +109,30 @@ export async function pushActor(actor, { managedBy, takeOver = false, settle = s
     const blocked = managedOnSiteBlock(managedBy, takeOver);
     if (blocked) return blocked;
 
-    const payload = await buildPayload(actor, { previousPortraitHash: link.portraitHash, signal });
+    const write = await buildPayload(actor, { previousPortraitHash: link.portraitHash, signal,
+      readLocale: readSheetLocale({ campaignId, atlasCharacterId: link.atlasCharacterId, signal }) });
+    const { payload } = write;
     if (takeOver === true) payload.takeOver = true;
     const portraitTooLarge = dropOversizedPortrait(payload);
     const ready = canContinue(stamp);
     if (!ready.ok) return ready;
     const result = await settle(() => AtlasApi.push(link.atlasCharacterId, payload));
 
+    let playSheet = null;
     if (result.ok) {
       const current = canContinue(stamp);
       if (!current.ok) return current;
-      await markSynced(actor, {
-        syncedAtUtc: result.body.syncedAtUtc ?? new Date().toISOString(),
-        portraitHash: syncedPortraitHash(result, payload),
-        sheetHash: sheetFingerprint(payload),
-      });
+      playSheet = await recordWrite(actor, result, write);
     }
-    return withPortraitNotice(result, portraitTooLarge);
+    return withNotices(result, { payload, portraitTooLarge, playSheet });
   });
 }
 
 /** Creates a new Atlas PC from an unlinked actor, then links the actor to it. `settle` is the quick lane's pace, as for `pushActor`. */
 export async function createActor(actor, campaignId, markCreatedAsClaimable, { settle = send => send() } = {}) {
   return withActor(actor, async (stamp, signal) => {
-    const payload = await buildPayload(actor, { previousPortraitHash: null, signal });
+    const write = await buildPayload(actor, { previousPortraitHash: null, signal, readLocale: readSheetLocale({ campaignId, signal }) });
+    const { payload } = write;
     payload.name = actor.name;
     payload.markClaimable = Boolean(markCreatedAsClaimable);
     const portraitTooLarge = dropOversizedPortrait(payload);
@@ -103,17 +141,14 @@ export async function createActor(actor, campaignId, markCreatedAsClaimable, { s
     if (!ready.ok) return ready;
     const result = await settle(() => AtlasApi.create(campaignId, payload));
 
+    let playSheet = null;
     if (result.ok && result.body.id) {
       const current = canContinue(stamp);
       if (!current.ok) return current;
       await setLink(actor, result.body.id);
-      await markSynced(actor, {
-        syncedAtUtc: result.body.syncedAtUtc ?? new Date().toISOString(),
-        portraitHash: syncedPortraitHash(result, payload),
-        sheetHash: sheetFingerprint(payload),
-      });
+      playSheet = await recordWrite(actor, result, write);
     }
-    return withPortraitNotice(result, portraitTooLarge);
+    return withNotices(result, { payload, portraitTooLarge, playSheet });
   });
 }
 
@@ -123,7 +158,7 @@ export async function createActor(actor, campaignId, markCreatedAsClaimable, { s
  */
 export function portraitMessage(result) {
   if (!result?.ok || result.portraitNotice !== PORTRAIT_NOTICE.TOO_LARGE) return null;
-  return game.i18n.format("JDRNINJA.atlas.notify.portraitTooLarge", { size: portraitLimitMegabytes() });
+  return game.i18n.format("JDRNINJA.atlas.notify.portraitTooLarge", { size: Math.max(1, result.portraitLimit ?? portraitLimitMegabytes()) });
 }
 
 /**
@@ -146,12 +181,19 @@ export function resultMessage(result) {
   return localizeStatus(result.status);
 }
 
-/** Surfaces an API result to the user as a localized notification, plus a portrait left out. */
+/**
+ * Surfaces an API result to the user as a localized notification, plus a portrait left out and what there is to know about
+ * the full sheet. The list of remarks stays in the sync window: the notification says where.
+ */
 export function notify(result, successKey = "JDRNINJA.atlas.notify.synced") {
   if (result.ok) {
     ui.notifications.info(game.i18n.localize(successKey));
     const portrait = portraitMessage(result);
     if (portrait) ui.notifications.warn(portrait);
+    if (result.playSheet) {
+      const { level, line, remarks } = result.playSheet;
+      ui.notifications[level === "info" ? "info" : "warn"](remarks.length ? `${line} ${game.i18n.localize("JDRNINJA.sync.playSheet.where")}` : line);
+    }
     return;
   }
   ui.notifications.warn(resultMessage(result));

@@ -30,6 +30,13 @@
           {{/if}}
         </span>
         {{#each notices}}<p class="jn-row-reason notice notice-{{level}}">{{text}}</p>{{/each}}
+        {{#if playSheet}}
+          <div class="jn-row-reason jn-play-sheet notice notice-{{playSheet.level}}">
+            <p>{{playSheet.text}}</p>
+            {{#if playSheet.hasRemarks}}<button type="button" data-action="playSheetRemarks" aria-expanded="{{#if playSheet.open}}true{{else}}false{{/if}}">{{localize "JDRNINJA.sync.queue.colDetail"}}</button>{{/if}}
+            {{#if playSheet.open}}<ul>{{#each playSheet.remarks}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+          </div>
+        {{/if}}
       </li>
     {{/each}}
   </ul>

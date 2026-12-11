@@ -10,10 +10,10 @@ export const isManagedOnSite = item => managedByOf(item) === "site";
 /**
  * The options of a character push. `target` is the list or lookup item of the linked character. `confirmedLink` is true
  * only for the push that follows a link the GM just confirmed (« Gérer ce personnage depuis Foundry ? »): that push
- * carries `takeOver`. A routine push never does.
+ * carries `takeOver`. A routine push never does. `campaignId` is the character's campaign, when the item says it.
  */
 export function characterPushOptions(target, { confirmedLink = false } = {}) {
-  return { managedBy: managedByOf(target), takeOver: confirmedLink === true && isManagedOnSite(target) };
+  return { managedBy: managedByOf(target), takeOver: confirmedLink === true && isManagedOnSite(target), campaignId: target?.campaignId };
 }
 
 /**
