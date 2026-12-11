@@ -20,7 +20,7 @@ export const LEGACY_MODULE_ID = "jdr-ninja-atlas-sync";
  * (1.0.0), every path predating it; wfrp4e's is the first V13 line of that system (its data
  * migration has not moved since the V12 line; paths checked against 9.6.4); daggerheart's and
  * fallout's are their first V14 releases (2.0.0, paths checked against 2.0.0 and 2.10.7; 11.17.0,
- * paths unchanged in 11.17.1).
+ * paths unchanged in 11.17.1); mgt2's is the release the converter was checked against (0.2.18).
  */
 export const SUPPORTED_SYSTEMS = {
   dnd5e: { min: "3.0.0", atlasSlug: "dnd5e-compatible" },
@@ -31,6 +31,8 @@ export const SUPPORTED_SYSTEMS = {
   daggerheart: { min: "2.0.0", atlasSlug: "daggerheart-compatible" },
   // Fallout player characters are `character` actors, and Mister Handy PCs `robot` ones.
   fallout: { min: "11.17.0", atlasSlug: "fallout-compatible", actorTypes: ["character", "robot"] },
+  // The owner's own system: `character` actors only (no `npc`, no `robot`).
+  mgt2: { min: "0.2.18", atlasSlug: "mgt2-compatible" },
 };
 
 /** The supported system ids as one readable list, for the guard messages ("dnd5e, wfrp4e"). */

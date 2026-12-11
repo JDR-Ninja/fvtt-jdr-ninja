@@ -92,13 +92,13 @@ afterEach(() => {
 
 // ── the table ───────────────────────────────────────────────────────────────
 
-test("SUPPORTED_SYSTEMS lists the seven documented systems, each with a floor and an Atlas slug", () => {
-  assert.deepEqual(Object.keys(SUPPORTED_SYSTEMS), ["dnd5e", "tor2e", "pf2e", "sf2e", "wfrp4e", "daggerheart", "fallout"]);
+test("SUPPORTED_SYSTEMS lists the eight documented systems, each with a floor and an Atlas slug", () => {
+  assert.deepEqual(Object.keys(SUPPORTED_SYSTEMS), ["dnd5e", "tor2e", "pf2e", "sf2e", "wfrp4e", "daggerheart", "fallout", "mgt2"]);
   for (const [id, entry] of Object.entries(SUPPORTED_SYSTEMS)) {
     assert.match(entry.min, /^\d+\.\d+\.\d+$/, `${id}.min`);
     assert.equal(entry.atlasSlug, `${id}-compatible`);
   }
-  assert.equal(supportedSystemIds(), "dnd5e, tor2e, pf2e, sf2e, wfrp4e, daggerheart, fallout");
+  assert.equal(supportedSystemIds(), "dnd5e, tor2e, pf2e, sf2e, wfrp4e, daggerheart, fallout, mgt2");
 });
 
 test("converterFor resolves a function for EVERY key of SUPPORTED_SYSTEMS (the table and the dispatch cannot drift apart)", () => {
@@ -110,6 +110,7 @@ test("converterFor resolves a function for EVERY key of SUPPORTED_SYSTEMS (the t
   assert.notEqual(converterFor("dnd5e"), converterFor("pf2e"));
   assert.notEqual(converterFor("tor2e"), converterFor("wfrp4e"));
   assert.notEqual(converterFor("daggerheart"), converterFor("fallout"));
+  assert.notEqual(converterFor("mgt2"), converterFor("fallout"));
 });
 
 // ── the guard ───────────────────────────────────────────────────────────────
@@ -122,8 +123,8 @@ test("every supported system at its floor version passes the guard with its Atla
   }
 });
 
-test("newer versions pass: wfrp4e 9.6.4 ≥ 9.0.0, sf2e 1.5.0 ≥ 1.0.0, tor2e 6.2.1 ≥ 6.0.0, pf2e 8.5.0 ≥ 7.5.0, dnd5e 5.3.0 ≥ 3.0.0, daggerheart 2.10.7 ≥ 2.0.0, fallout 11.17.1 ≥ 11.17.0", () => {
-  const cases = [["wfrp4e", "9.6.4"], ["sf2e", "1.5.0"], ["tor2e", "6.2.1"], ["pf2e", "8.5.0"], ["dnd5e", "5.3.0"], ["daggerheart", "2.10.7"], ["fallout", "11.17.1"]];
+test("newer versions pass: wfrp4e 9.6.4 ≥ 9.0.0, sf2e 1.5.0 ≥ 1.0.0, tor2e 6.2.1 ≥ 6.0.0, pf2e 8.5.0 ≥ 7.5.0, dnd5e 5.3.0 ≥ 3.0.0, daggerheart 2.10.7 ≥ 2.0.0, fallout 11.17.1 ≥ 11.17.0, mgt2 0.2.18 ≥ 0.2.18", () => {
+  const cases = [["wfrp4e", "9.6.4"], ["sf2e", "1.5.0"], ["tor2e", "6.2.1"], ["pf2e", "8.5.0"], ["dnd5e", "5.3.0"], ["daggerheart", "2.10.7"], ["fallout", "11.17.1"], ["mgt2", "0.2.18"]];
   for (const [id, version] of cases) {
     stubWorld(id, version);
     const guard = systemGuard();
@@ -133,7 +134,7 @@ test("newer versions pass: wfrp4e 9.6.4 ≥ 9.0.0, sf2e 1.5.0 ≥ 1.0.0, tor2e 6
 });
 
 test("a too-old version is refused with reason 'version' and the floor, and the message names every supported system", () => {
-  const cases = [["dnd5e", "2.4.1"], ["tor2e", "5.9.9"], ["pf2e", "7.4.9"], ["wfrp4e", "8.7.0"], ["sf2e", "0.9.0"], ["daggerheart", "1.9.14"], ["fallout", "11.16.2"]];
+  const cases = [["dnd5e", "2.4.1"], ["tor2e", "5.9.9"], ["pf2e", "7.4.9"], ["wfrp4e", "8.7.0"], ["sf2e", "0.9.0"], ["daggerheart", "1.9.14"], ["fallout", "11.16.2"], ["mgt2", "0.2.17"]];
   for (const [id, version] of cases) {
     stubWorld(id, version);
     const guard = systemGuard();

@@ -16,7 +16,7 @@ export const stubConverter = system => ({
 });
 
 export const stubConverters = (overrides = {}) =>
-  Object.fromEntries(["dnd5e", "daggerheart", "pf2e"].map(id => [id, { ...stubConverter(id), ...overrides[id] }]));
+  Object.fromEntries(["dnd5e", "daggerheart", "pf2e", "sf2e", "mgt2"].map(id => [id, { ...stubConverter(id), ...overrides[id] }]));
 
 /** The stub converters, and the site's language known for the account of the suite's `game.settings` (none when null). */
 export function stubFullSheets({ locale = "fr", overrides } = {}) {

@@ -5,18 +5,20 @@
  */
 import * as daggerheart from "./daggerheart.js";
 import * as dnd5e from "./dnd5e.js";
+import * as mgt2 from "./mgt2.js";
 import * as pf2e from "./pf2e.js";
+import * as sf2e from "./sf2e.js";
 import { FullSheetBlocked, LOCALES, UNSENDABLE, withCodes } from "./shared.js";
 import { cutWords, richText } from "./text.js";
 
-/** The Foundry systems whose characters have a full sheet. Starfinder 2e has a summary only. */
-export const FULL_SHEET_SYSTEMS = Object.freeze(["dnd5e", "daggerheart", "pf2e"]);
+/** The Foundry systems whose characters have a full sheet. */
+export const FULL_SHEET_SYSTEMS = Object.freeze(["dnd5e", "daggerheart", "pf2e", "sf2e", "mgt2"]);
 
 /** Why a full sheet was left out, beside the reasons a converter gives (`FullSheetBlocked`). */
 export const BLOCKED = Object.freeze({ FAILED: "FAILED", TOO_LARGE: "TOO_LARGE" });
 
 const VERSION = 1;
-const CONVERTERS = { dnd5e, daggerheart, pf2e };
+const CONVERTERS = { dnd5e, daggerheart, pf2e, sf2e, mgt2 };
 let converters = CONVERTERS;
 /** Replaces the converters (tests); no argument puts the module's own back. */
 export function useFullSheetConverters(table) { converters = table ?? CONVERTERS; }

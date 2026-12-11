@@ -3,6 +3,11 @@
  * actor (the Statistic getters, `system` after preparation; the stored ranks, modifiers and maximums are partial). Data
  * paths checked live on pf2e 8.7.2, guarded for the releases since 7.5.0.
  *
+ * Starfinder 2e (`sf2e.js`) is this converter with another `variant` (`ctx.variant`): the system is a fork with the same actor
+ * shape, so only what the sheet prints differently changes: two more skills, two currencies instead of four coins, eight damage
+ * types instead of three, and a strike's magazine (`capacity`, `expend`, and the rounds used in `state.ammoUsed`). Paths checked
+ * live on sf2e 1.7.2.
+ *
  * The sheet prints sums of its own: attribute + proficiency + item bonus (and the armor for AC). `item` is therefore what
  * makes the sheet's sum equal Foundry's total, whatever the bonus comes from. What play changes and the sheet tracks in its
  * state stays out of every total: the modifiers of active conditions and of a raised shield.
@@ -22,8 +27,9 @@
  *   BONUS_CLAMPED     that box cannot hold the difference: the sheet's total is not Foundry's (ref: the same)
  *   STRIKE_ADJUSTED   a strike uses another attribute than Strength or Dexterity, another damage type than the three
  *                     physical ones, or damage without a die: the rest is in its bonus or its damage notes
- *   BULK_DIFFERS      the sheet's whole Bulk is not Foundry's (ref: Foundry's), or its two limits are not, a feat or an
- *                     item raising them (ref: `limits`)
+ *   BULK_DIFFERS      the sheet's whole Bulk is not Foundry's (ref: Foundry's), or one of its two limits cannot be made Foundry's:
+ *                     they are sent as `bulkBonus` (what a feat or an item adds to the page's 5 and 10 plus Strength, 0 to 99), so
+ *                     only a Foundry limit below the page's, or a bonus past 99, leaves them different (ref: `limits`)
  */
 import { cutText } from "../converters/text.js";
 import { code, extOf, itemsOf, line, list, setOrArray, showsCodes, whole } from "./shared.js";
@@ -41,8 +47,21 @@ const SKILLS = {
   medicine: "wis", nature: "wis", occultism: "int", performance: "cha", religion: "wis", society: "int", stealth: "dex",
   survival: "wis", thievery: "dex",
 };
+const DAMAGE_TYPES = { bludgeoning: "B", piercing: "P", slashing: "S" };
+
+/**
+ * What differs between the games of the family. A converter of a fork passes its own as `ctx.variant`.
+ *   skills        the skills the sheet lists, with their attribute
+ *   coins         the currencies of the sheet's purse, from `actor.inventory`
+ *   coinMax       the largest purse the site stores
+ *   damageTypes   the damage types the sheet has a code for, by the system's slug
+ *   magazine      the sheet prints a magazine on a strike (`capacity`, `expend`) and tracks it in the state (`ammoUsed`)
+ *   penalised     the skills the page lowers by the armor's check penalty (the four Pathfinder ones, and Piloting in Starfinder)
+ */
 // The sheet lowers these four by the armor's check penalty.
-const PENALISED = ["acrobatics", "athletics", "stealth", "thievery"];
+export const PENALISED = Object.freeze(["acrobatics", "athletics", "stealth", "thievery"]);
+export const PF2E = Object.freeze({ system: "pf2e", skills: SKILLS, coins: ["pp", "gp", "sp", "cp"], coinMax: 999999, damageTypes: DAMAGE_TYPES, magazine: false, penalised: PENALISED });
+const variantOf = ctx => ctx.variant ?? PF2E;
 // A flexible armor spares these two of its check penalty.
 const FLEXIBLE_SPARED = ["acrobatics", "athletics"];
 // `hearing` and `vision` are everyone's: the sheet lists special senses only.
@@ -53,7 +72,6 @@ const SENSES = [
   "truesight", "wavesense",
 ];
 const ACUITIES = ["precise", "imprecise", "vague"];
-const DAMAGE_TYPES = { bludgeoning: "B", piercing: "P", slashing: "S" };
 const DICE = [4, 6, 8, 10, 12];
 const FEAT_CATEGORIES = ["ancestry", "class", "skill", "general", "bonus", "ancestryfeature", "classfeature"];
 // What recharges on another rhythm (a turn, a week) is cleared by hand on the sheet.
@@ -62,7 +80,6 @@ const TRADITIONS = ["arcane", "divine", "occult", "primal"];
 const ENTRY_TYPES = ["prepared", "spontaneous", "innate", "focus"];
 const CARRY = ["worn", "held", "stowed", "dropped"];
 const PHYSICAL = ["weapon", "armor", "shield", "equipment", "consumable", "ammo", "backpack", "book", "treasure"];
-const COINS = ["pp", "gp", "sp", "cp"];
 const BOOST_LEVELS = ["5", "10", "15", "20"];
 const VALUED_CONDITIONS = ["clumsy", "drained", "enfeebled", "frightened", "sickened", "slowed", "stunned", "stupefied"];
 const PLAIN_CONDITIONS = [
@@ -135,6 +152,7 @@ export function build(actor, ctx) {
   const { classDc, total: classDcTotal } = classDcOf(actor, { keyAbility, sums, play }, ctx);
   const inventory = inventoryOf(actor, ctx);
   const spells = spellcastingOf(actor, { sums, play }, ctx);
+  const strikeList = list([...blastsOf(actor), ...strikesOf(actor)], CAPS.strikes, "strikes", ctx);
   const feats = list(itemsOf(actor, "feat").filter(item => !item.suppressed), CAPS.feats, "feats", ctx);
   const actions = list(itemsOf(actor, "action").filter(item => !item.suppressed), CAPS.actions, "actions", ctx);
 
@@ -152,6 +170,7 @@ export function build(actor, ctx) {
     },
     abilities,
     hpMax: bounded(ctx, "hpMax", withoutPlay(data.attributes?.hp, play, data.attributes?.hp?.max), 0, 999),
+    bulkBonus: bulkBonusOf(actor, abilities.str?.mod ?? 0, ctx),
     speed: speedOf(actor, play, ctx),
     perception: perceptionOf(actor, { sums, play }, ctx),
     senses: sensesOf(actor, ctx),
@@ -177,7 +196,7 @@ export function build(actor, ctx) {
     lores: loresOf(actor, { sums, play }, ctx),
     skillNotes: "",
     attackNotes: attackNotesOf(data, ctx),
-    strikes: list([...blastsOf(actor), ...strikesOf(actor)], CAPS.strikes, "strikes", ctx).map(strike => strikeOf(strike, { sums, play }, ctx)),
+    strikes: strikeList.map(strike => ({ ...strikeOf(strike, { sums, play }, ctx), ...(variantOf(ctx).magazine ? magazineOf(strike).sheet : {}) })),
     feats: feats.map(item => featOf(item, actor, ctx)),
     boosts: boostsOf(data),
     actions: actions.map(item => actionOf(item, ctx)),
@@ -187,7 +206,7 @@ export function build(actor, ctx) {
     focus: { max: whole(data.resources?.focus?.max, 0, 3) },
     rituals: ritualsOf(actor, ctx),
     story: storyOf(data, ctx),
-    state: stateOf(actor, { play, shieldItem, inventory, spells, counted: [...feats, ...actions] }, ctx),
+    state: stateOf(actor, { play, shieldItem, inventory, spells, counted: [...feats, ...actions], strikes: strikeList }, ctx),
   };
 }
 
@@ -445,9 +464,9 @@ function classDcOf(actor, { keyAbility, sums, play }, ctx) {
 
 function skillsOf(actor, { armor, sums, play }, ctx) {
   const skills = {};
-  for (const [slug, ability] of Object.entries(SKILLS)) {
+  for (const [slug, ability] of Object.entries(variantOf(ctx).skills)) {
     const spared = armor.flexible && FLEXIBLE_SPARED.includes(slug);
-    const penalty = armor.penalises && PENALISED.includes(slug) && !spared ? armor.checkPenalty : 0;
+    const penalty = armor.penalises && variantOf(ctx).penalised.includes(slug) && !spared ? armor.checkPenalty : 0;
     const entry = rankLine(actor.skills?.[slug], ability, `skills.${slug}`, { sums, play, penalty }, ctx);
     if (entry.rank !== 0 || entry.item !== 0) skills[slug] = entry;
   }
@@ -503,11 +522,16 @@ function strikesOf(actor) {
     taken.add(ext);
     strikes.push({ ext, action, item });
   };
+  const isStrike = usage => (usage?.type ?? "strike") === "strike";
   for (const action of setOrArray(actor.system?.actions)) {
-    // Starfinder's area and automatic fire are no strikes.
-    if (!action || (action.type ?? "strike") !== "strike" || action.visible === false) continue;
-    add(action, null);
-    for (const usage of setOrArray(action.altUsages)) add(usage, usage?.item?.altUsageType ?? (usage?.item?.isThrown ? "thrown" : "melee"));
+    if (!action || action.visible === false) continue;
+    const usages = setOrArray(action.altUsages);
+    // Starfinder's area and automatic fire are no strikes. A weapon that is also struck with has that strike as another usage
+    // of its area-fire action (a scattergun, a flamethrower): it is the weapon's own strike, so it takes the weapon's reference.
+    const main = isStrike(action) ? action : usages.find(isStrike);
+    if (!main) continue;
+    add(main, null);
+    for (const usage of usages.filter(usage => usage !== main && isStrike(usage))) add(usage, usage?.item?.altUsageType ?? (usage?.item?.isThrown ? "thrown" : "melee"));
   }
   return [...strikes.filter(({ action }) => action.ready !== false), ...strikes.filter(({ action }) => action.ready === false)];
 }
@@ -579,7 +603,7 @@ function strikeOf({ ext, action, item }, { sums, play }, ctx) {
   let adjusted = Boolean(used) && used !== ability;
   const bonus = itemBox(total, sums.mod(ability) + sums.proficiency(rank), itemBonusOf(modifiers) + (adjusted ? amount(attribute) - sums.mod(ability) : 0), ext, ctx);
 
-  const damage = damageOf(ctx.prepared?.formulas?.[ext], weapon.damage);
+  const damage = damageOf(ctx.prepared?.formulas?.[ext], weapon.damage, variantOf(ctx).damageTypes);
   // Without its formula (a homebrew strike that fails), only the weapon's own dice are known.
   if (damage.adjusted || (ctx.prepared && !ctx.prepared.formulas?.[ext])) adjusted = true;
   if (adjusted) ctx.warn("STRIKE_ADJUSTED", ext);
@@ -602,6 +626,26 @@ function strikeOf({ ext, action, item }, { sums, play }, ctx) {
     damageNotes: cut(ctx, damage.notes, MAX_LINE, ext),
     traits: traitLine(ctx, item, ["weaponTraits", "npcAttackTraits", "actionTraits"], ext),
   };
+}
+
+/**
+ * A strike's magazine in Starfinder, as the system's own sheet reads it (`action.ammunition`, built from the ammunition loaded
+ * in the weapon: its `subitems`). The weapon's `system.ammo.capacity` is not always a number of rounds: a weapon fed by a
+ * magazine (a battery, a chem tank) holds ONE magazine, so its capacity is 1 and the rounds are the magazine's own `uses`.
+ * The sheet's capacity is therefore the loaded magazines' maximum for such a weapon, and the weapon's capacity for the others,
+ * where the rounds are the quantity of each loaded stack. `used` is what the page tracks (what is left is capacity - used).
+ * A magazine weapon with nothing loaded has no capacity to show: 0, which is a sheet without a magazine line. A weapon with
+ * its ammunition built in (the Boom Shot) loads nothing and consumes nothing: Foundry counts no round for it, so none is used.
+ */
+function magazineOf({ action, item }) {
+  const expend = whole(item?.system?.expend, 1, 99, 1);
+  const ammunition = action?.ammunition;
+  const loaded = setOrArray(ammunition?.loaded);
+  const magazine = Boolean(globalThis.CONFIG?.PF2E?.ammoTypes?.[item?.system?.ammo?.baseType]?.magazine);
+  const left = loaded.reduce((all, { quantity }) => all + Math.max(Number(quantity) || 0, 0), 0);
+  const capacity = whole(magazine ? loaded.reduce((all, { max }) => all + Math.max(Number(max) || 0, 0), 0) : ammunition?.capacity, 0, 999);
+  const counted = capacity > 0 && item?.system?.ammo?.builtIn !== true;
+  return { sheet: { capacity, expend }, used: counted ? whole(capacity - left, 0, capacity) : 0 };
 }
 
 /** The range increment in feet (the maximum for what has none), 0 for a melee strike. */
@@ -630,8 +674,8 @@ function strikeRank(action, proficiency, sums) {
  * first damage, its flat bonus, and every other term in the notes, in the world's words. Without a formula, the weapon's
  * own dice. The type is the formula's, which a rule may have changed, else the weapon's.
  */
-export function damageOf(formula, weapon) {
-  let type = DAMAGE_TYPES[weapon?.damageType] ?? null;
+export function damageOf(formula, weapon, types = DAMAGE_TYPES) {
+  let type = types[weapon?.damageType] ?? null;
   const own = { dice: whole(weapon?.dice, 1, 9, 1), die: code(Number(/\d+/.exec(weapon?.die ?? "")?.[0]), DICE, 4), bonus: 0, notes: "", type, adjusted: false };
   const text = typeof formula === "string" ? formula.trim() : "";
   if (!text) return own;
@@ -640,8 +684,8 @@ export function damageOf(formula, weapon) {
   const end = terms.findIndex(({ label }) => label);
   const main = terms.slice(0, end < 0 ? terms.length : end + 1).flatMap(term => (term.inner ? termsOf(term.inner, term.sign) : [{ ...term, label: "" }]));
   const label = end < 0 ? "" : terms[end].label;
-  const named = damageTypeNamed(label);
-  if (named) type = DAMAGE_TYPES[named] ?? null;
+  const named = damageTypeNamed(label, types);
+  if (named) type = types[named] ?? null;
   const found = { dice: 0, die: 0, bonus: 0 };
   const rest = [];
   for (const { sign, body, label: own } of main) {
@@ -657,14 +701,14 @@ export function damageOf(formula, weapon) {
     rest.push({ sign, text: [inner ? `(${inner})` : body, own].filter(Boolean).join(" ") });
   }
   const notes = rest.map(({ sign, text: term }) => `${sign < 0 ? "- " : "+ "}${term}`).join(" ");
-  // The sheet only has the three physical types: another one is written out.
+  // The sheet only has the types of its variant (the three physical ones in Pathfinder): another one is written out.
   return { ...found, type, notes: [type ? "" : label, notes].filter(Boolean).join(" "), adjusted: !type };
 }
 
 /** The code of the damage type a formula names in the system's words, or null for anything else. */
-function damageTypeNamed(label) {
+function damageTypeNamed(label, types) {
   const wanted = label.toLocaleLowerCase();
-  const codes = new Set([...Object.keys(DAMAGE_TYPES), ...Object.keys(globalThis.CONFIG?.PF2E?.damageTypes ?? {})]);
+  const codes = new Set([...Object.keys(types), ...Object.keys(globalThis.CONFIG?.PF2E?.damageTypes ?? {})]);
   return wanted ? [...codes].find(slug => slug === wanted || configLabel("damageTypes", slug).toLocaleLowerCase() === wanted) ?? null : null;
 }
 
@@ -874,11 +918,30 @@ function bulkWords(units, words) {
   return light ? fill(words.both, normal, light) : String(normal);
 }
 
+/**
+ * What a feat or an item adds to the two Bulk limits: Foundry's limits minus the page's own (5 and 10 plus the Strength modifier
+ * as sent). The page adds it to its limits, so they come out Foundry's. A limit below the page's cannot be reached by an
+ * addition: the part is 0 and the limits are said to differ; a part past 99 is brought to the bound (`VALUE_CLAMPED`) and they differ too.
+ */
+function bulkBonusOf(actor, strength, ctx) {
+  const bulk = actor.inventory?.bulk ?? {};
+  let differs = false;
+  const part = (foundry, base, path) => {
+    const gap = whole(foundry, -Infinity, Infinity, null);
+    if (gap === null) return 0;
+    const extra = gap - base;
+    if (extra < 0) differs = true;
+    const kept = bounded(ctx, path, Math.max(extra, 0), 0, 99);
+    if (kept !== extra) differs = true;
+    return kept;
+  };
+  const bonus = { encumbered: part(bulk.encumberedAfter, 5 + strength, "bulkBonus.encumbered"), max: part(bulk.max, 10 + strength, "bulkBonus.max") };
+  if (differs) ctx.warn("BULK_DIFFERS", "limits");
+  return bonus;
+}
+
 function compareBulk(actor, items, total, ctx) {
   if (total === null) return;
-  const bulk = actor.inventory.bulk;
-  const strength = Number(actor.system?.abilities?.str?.mod) || 0;
-  if ((bulk.encumberedAfter ?? 5 + strength) !== 5 + strength || (bulk.max ?? 10 + strength) !== 10 + strength) ctx.warn("BULK_DIFFERS", "limits");
   const units = { 0: 0, L: 1 };
   const printed = items.filter(({ carry }) => carry !== "dropped").reduce((all, { bulk, qty }) => all + (units[bulk] ?? Number(bulk) * 10) * qty, 0);
   const carried = Math.floor(total / 10);
@@ -1011,7 +1074,8 @@ function storyOf(data, ctx) {
 
 // Play state
 
-function stateOf(actor, { play, shieldItem, inventory, spells, counted }, ctx) {
+function stateOf(actor, { play, shieldItem, inventory, spells, counted, strikes }, ctx) {
+  const variant = variantOf(ctx);
   const { attributes = {}, resources = {} } = actor.system ?? {};
   const counters = {};
   for (const item of counted) {
@@ -1035,9 +1099,15 @@ function stateOf(actor, { play, shieldItem, inventory, spells, counted }, ctx) {
     slots: spells.slots,
     casts: spells.casts,
     counters,
-    coins: Object.fromEntries(COINS.map(coin => [coin, bounded(ctx, `coins.${coin}`, purse[coin], 0, 999999)])),
+    coins: Object.fromEntries(variant.coins.map(coin => [coin, bounded(ctx, `coins.${coin}`, purse[coin], 0, variant.coinMax)])),
     invested: Object.fromEntries(list(invested, MAX_INVESTED, "invested", ctx).map(item => [item.id, true])),
+    ...(variant.magazine ? { ammoUsed: ammoUsedOf(strikes) } : {}),
   };
+}
+
+/** The rounds used of each strike's magazine, by the strike's reference; a full magazine is not listed. */
+function ammoUsedOf(strikes) {
+  return Object.fromEntries(strikes.map(strike => [strike.ext, magazineOf(strike).used]).filter(([, used]) => used > 0));
 }
 
 function conditionsOf(play, ctx) {

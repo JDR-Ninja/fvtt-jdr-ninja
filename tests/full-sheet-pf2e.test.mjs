@@ -1,5 +1,6 @@
 /**
- * Full sheet of a Pathfinder 2e character. The fixtures are actors prepared by pf2e 8.7.2 in a live world, reduced to what
+ * Full sheet of a Pathfinder 2e character, and of a Starfinder 2e one (the same converter with another variant, see the end
+ * of this file). The fixtures are actors prepared by pf2e 8.7.2 in a live world, reduced to what
  * the converter reads (descriptions cut to a sentence), with the numbers Foundry showed for them before any condition:
  * Kyra dying, with conditions, expended slots and persistent damage; Valeros with a raised shield and an armor too heavy for
  * him; Seoni with spent slots and an innate entry. Every output goes through `checkSheet`, the API contract's shape.
@@ -7,10 +8,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { build, damageOf, prepare, system } from "../scripts/atlas/full-sheet/pf2e.js";
+import { PF2E, build, damageOf, prepare, system } from "../scripts/atlas/full-sheet/pf2e.js";
+import * as starfinder from "../scripts/atlas/full-sheet/sf2e.js";
 import { fullSheetFingerprintData } from "../scripts/atlas/full-sheet/index.js";
 
-const fixture = name => JSON.parse(readFileSync(new URL(`./fixtures/full-sheet/pf2e-${name}.json`, import.meta.url), "utf8"));
+const fixture = (name, game = "pf2e") => JSON.parse(readFileSync(new URL(`./fixtures/full-sheet/${game}-${name}.json`, import.meta.url), "utf8"));
 const PLAYED = ["kyra", "valeros", "seoni"];
 
 // A prepared actor again, from a fixture or from the few fields a test needs.
@@ -43,15 +45,15 @@ function revive(captured) {
   };
 }
 
-function convert(actor, { locale = "fr", formulas = {}, fingerprint = false } = {}) {
+function convert(actor, { locale = "fr", formulas = {}, fingerprint = false, converter = { build }, shape = SHEET } = {}) {
   const warnings = new Set();
   const ctx = {
     locale, prepared: fingerprint ? null : { formulas },
     warn: (code, ref) => { warnings.add(ref ? `${code}:${ref}` : code); },
     text: (html, { max = 8000 } = {}) => String(html ?? "").replace(/<[^>]*>/g, "").slice(0, max),
   };
-  const sheet = build(actor, ctx);
-  checkSheet(sheet);
+  const sheet = converter.build(actor, ctx);
+  checkSheet(sheet, shape);
   return { sheet, warnings: [...warnings] };
 }
 
@@ -108,11 +110,13 @@ const cost = oneOf("1", "2", "3", "reaction", "free", "passive");
 const byExt = entry => entry.ext;
 const STORY = ["ethnicity", "nationality", "birthplace", "age", "gender", "height", "weight", "attitude", "edicts", "anathema", "likes", "dislikes", "catchphrases"];
 
-const SHEET = object({
+/** The shape of a full sheet of one game of the family: its skills, its purse, its damage types, its magazine. */
+const shapeOf = ({ skills: allowed, coins, coinMax, damageTypes, magazine }) => object({
   identity: object({ level: int(1, 20), xp: int(0, 9999), ancestry: text(80), heritage: text(80), background: text(80), class: text(80),
     size: oneOf("tiny", "sm", "med", "lg", "huge", "grg"), keyAbility: oneOf(...ABILITIES), deity: text(300) }),
   abilities: keyed(ABILITIES, object({ mod: int(-5, 9), partial: bool })),
   hpMax: int(0, 999),
+  bulkBonus: object({ encumbered: int(0, 99), max: int(0, 99) }),
   speed: object({ land: int(0, 999), fly: int(0, 999), swim: int(0, 999), climb: int(0, 999), burrow: int(0, 999), notes: text(300) }),
   perception: object({ ...box, initiative: optional(int(-20, 20)), notes: text(300) }),
   senses: array(8, object({ type: text(40, { required: true }), acuity: optional(oneOf("precise", "imprecise", "vague")), range: optional(int(1, 999)) }), sense => sense.type),
@@ -127,11 +131,12 @@ const SHEET = object({
   iwr: keyed(["resistances", "weaknesses", "immunities"], text(300)),
   classDc: object(box),
   computed: object({ ac: int(0, 99), classDc: optional(int(0, 99)) }),
-  skills: record(new RegExp(`^(${Object.keys(SKILLS).join("|")})$`), object(box)),
+  skills: record(new RegExp(`^(${Object.keys(allowed).join("|")})$`), object(box)),
   lores: array(12, object({ ext, name: text(40, { required: true }), ...box }), byExt),
   skillNotes: text(300), attackNotes: text(300), wealthNotes: text(300),
   strikes: array(12, object({ ext, name: text(120), ability: oneOf("str", "dex"), ...box, agile: bool, ranged: bool, range: int(0, 999), dice: int(1, 9),
-    die: oneOf(4, 6, 8, 10, 12), bonus: int(-9, 99), damageType: optional(oneOf("B", "P", "S")), damageNotes: text(300), traits: text(300) }), byExt),
+    die: oneOf(4, 6, 8, 10, 12), bonus: int(-9, 99), damageType: optional(oneOf(...Object.values(damageTypes))), damageNotes: text(300), traits: text(300),
+    ...(magazine ? { capacity: int(0, 999), expend: int(1, 99) } : {}) }), byExt),
   feats: array(120, object({ ext, name: text(120), category: oneOf("ancestry", "class", "skill", "general", "bonus", "ancestryfeature", "classfeature"),
     level: int(1, 20), cost, traits: text(300), text: text(8000, { lines: true }), counter }), byExt),
   boosts: keyed(["5", "10", "15", "20"], array(4, oneOf(...ABILITIES), code => code)),
@@ -151,11 +156,14 @@ const SHEET = object({
     conditions: (value, path) => { for (const [slug, entry] of Object.entries(value)) (VALUED.includes(slug) ? int(1, 4) : (_, at) => assert.ok(PLAIN.includes(slug) && entry === true, at))(entry, `${path}.${slug}`); },
     persistent: text(120), shield: optional(object({ hp: int(0, 300), raised: bool })), focus: int(0, 3),
     slots: record(EXT, record(/^([1-9]|10)$/, int(1, 9))), casts: record(EXT, int(1, 9)), counters: record(EXT, int(1, 20)),
-    coins: keyed(["pp", "gp", "sp", "cp"], int(0, 999999)), invested: record(EXT, value => assert.equal(value, true), 10) }),
+    coins: keyed(coins, int(0, coinMax)), invested: record(EXT, value => assert.equal(value, true), 10),
+    ...(magazine ? { ammoUsed: record(EXT, int(1, 999)) } : {}) }),
 });
+const SHEET = shapeOf(PF2E);
+const SF2E_SHEET = shapeOf(starfinder.SF2E);
 
-function checkSheet(sheet) {
-  SHEET(sheet, "fullSheet");
+function checkSheet(sheet, shape = SHEET) {
+  shape(sheet, "fullSheet");
   const { state } = sheet;
   const spells = sheet.spellcasting.flatMap(entry => entry.spells.map(spell => ({ ...spell, entry })));
   assert.equal(new Set(spells.map(byExt)).size, spells.length, "a spell's reference is unique across the sheet");
@@ -172,23 +180,25 @@ function checkSheet(sheet) {
   for (const [id, spent] of Object.entries(state.counters)) assert.ok([...sheet.feats, ...sheet.actions].find(entry => entry.ext === id)?.counter.max >= spent, `counters.${id}`);
   for (const id of Object.keys(state.invested)) assert.ok(sheet.items.find(entry => entry.ext === id)?.investable, `invested.${id}`);
   assert.equal(sheet.shield === null, state.shield === undefined);
+  // A magazine's used rounds name a strike of the sheet and never pass its capacity.
+  for (const [id, used] of Object.entries(state.ammoUsed ?? {})) assert.ok(used <= sheet.strikes.find(entry => entry.ext === id)?.capacity, `ammoUsed.${id}`);
 }
 
 /** The sums the site's page prints from the sheet. */
-function sums(sheet) {
+function sums(sheet, skills = SKILLS) {
   const { level, keyAbility } = sheet.identity;
   const mod = ability => sheet.abilities[ability].mod;
   const proficiency = value => (value > 0 ? level + 2 * value : 0);
   const total = (entry, ability) => mod(ability) + proficiency(entry?.rank ?? 0) + (entry?.item ?? 0);
   const { armor, shield } = sheet;
   const spared = slug => armor.flexible && ["acrobatics", "athletics"].includes(slug);
-  const penalty = slug => (armor.penalises && ["acrobatics", "athletics", "stealth", "thievery"].includes(slug) && !spared(slug) ? armor.checkPenalty : 0);
+  const penalty = slug => (armor.penalises && ["acrobatics", "athletics", "stealth", "thievery", "piloting"].includes(slug) && !spared(slug) ? armor.checkPenalty : 0);
   const ac = 10 + Math.min(mod("dex"), armor.dexCap ?? Infinity) + proficiency(sheet.defenses[armor.category]) + armor.bonus + sheet.ac.item;
   const bulk = sheet.items.filter(item => item.carry !== "dropped").reduce((all, item) => all + ({ 0: 0, L: 1 }[item.bulk] ?? 10 * Number(item.bulk)) * item.qty, 0);
   return {
     ac, raised: ac + (shield?.bonus ?? 0), hpMax: sheet.hpMax, land: sheet.speed.land, perception: total(sheet.perception, "wis"),
     saves: { fortitude: total(sheet.saves.fortitude, "con"), reflex: total(sheet.saves.reflex, "dex"), will: total(sheet.saves.will, "wis") },
-    skills: Object.fromEntries(Object.entries(SKILLS).map(([slug, ability]) => [slug, total(sheet.skills[slug], ability) + penalty(slug)])),
+    skills: Object.fromEntries(Object.entries(skills).map(([slug, ability]) => [slug, total(sheet.skills[slug], ability) + penalty(slug)])),
     lores: Object.fromEntries(sheet.lores.map(lore => [lore.name, total(lore, "int")])),
     classDc: sheet.classDc.rank > 0 ? 10 + total(sheet.classDc, keyAbility) : null,
     entries: Object.fromEntries(sheet.spellcasting.map(entry => [entry.ext, total(entry, entry.ability)])),
@@ -198,6 +208,8 @@ function sums(sheet) {
       return { name: entry.name, hits: [first, first - step, first - 2 * step] };
     }),
     bulk: Math.floor(bulk / 10),
+    // The page's two Bulk limits: 5 and 10 plus Strength, plus the typed bonus.
+    bulkLimits: { encumbered: 5 + mod("str") + sheet.bulkBonus.encumbered, max: 10 + mod("str") + sheet.bulkBonus.max },
   };
 }
 
@@ -213,13 +225,16 @@ test("the converter is Pathfinder's", () => assert.equal(system, "pf2e"));
 
 for (const name of PLAYED) {
   test(`${name}: every total of the page is Foundry's, conditions and raised shield left out`, () => {
-    const { sheet, expected } = convertFixture(name);
-    const { strikes, ...totals } = sums(sheet);
+    const { sheet, expected, captured, warnings } = convertFixture(name);
+    const { strikes, bulkLimits, ...totals } = sums(sheet);
     const { strikes: shown, ...numbers } = expected.numbers;
     assert.deepEqual(totals, numbers);
     assert.deepEqual(strikes, shown);
     assert.equal(sheet.computed.ac, numbers.ac);
     assert.equal(sheet.computed.classDc, numbers.classDc);
+    // The two Bulk limits of the page are Foundry's, with nothing to warn about.
+    assert.deepEqual(bulkLimits, { encumbered: captured.bulk.encumberedAfter, max: captured.bulk.max });
+    assert.ok(!warnings.some(warning => warning.startsWith("BULK_DIFFERS:limits")));
   });
 
   test(`${name}: the fixture really holds numbers that play moved`, () => {
@@ -389,6 +404,28 @@ test("the formulas are asked for without a roll, and on a copy free of condition
 
 const item = (id, type, data = {}, more = {}) => ({ id, name: id, type, sort: 0, system: { quantity: 1, bulk: { value: 0 }, equipped: { carryType: "worn" }, ...data }, ...more });
 const pack = (...items) => ({ level: 1, system: {}, items: new Map(items.map(entry => [entry.id, entry])) });
+
+const limits = (encumberedAfter, max, str = 3) => convert({ system: { abilities: { str: { mod: str } } }, inventory: { bulk: { encumberedAfter, max, value: light(0) } } });
+
+test("the Bulk limits above the page's own are sent as a bonus, with no warning", () => {
+  const { sheet, warnings } = limits(11, 18);
+  assert.deepEqual(sheet.bulkBonus, { encumbered: 3, max: 5 });
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(limits(8, 13).sheet.bulkBonus, { encumbered: 0, max: 0 });
+  assert.deepEqual(convert({ system: {} }).sheet.bulkBonus, { encumbered: 0, max: 0 });
+});
+
+test("a Bulk limit below the page's own sends 0 and says the limits differ", () => {
+  const { sheet, warnings } = limits(6, 15);
+  assert.deepEqual(sheet.bulkBonus, { encumbered: 0, max: 2 });
+  assert.deepEqual(warnings, ["BULK_DIFFERS:limits"]);
+});
+
+test("a Bulk bonus past 99 is brought to the bound, clamped and said to differ", () => {
+  const { sheet, warnings } = limits(8, 200);
+  assert.deepEqual(sheet.bulkBonus, { encumbered: 0, max: 99 });
+  assert.deepEqual(warnings.sort(), ["BULK_DIFFERS:limits", "VALUE_CLAMPED:bulkBonus.max"]);
+});
 
 test("a backpack takes off the first Bulk it holds, and the notes keep the real one", () => {
   const { sheet } = convert(pack(
@@ -593,4 +630,160 @@ test("a feat names the character's own class only", () => {
     assert.equal(traits("fighter"), "fighter, press");
     assert.equal(traits("rogue"), "fighter, monk, press", "a feat of another class, through an archetype, keeps its traits");
   } finally { delete globalThis.CONFIG; }
+});
+
+// ── Starfinder 2e: the same converter with the variant of that game ──
+// Obozaya is a level 4 Vesk soldier prepared by sf2e 1.7.2 in a live throwaway world: a laser rifle with a battery (6 of 20
+// used, 2 per shot), a semi-auto pistol with 7 rounds of 10, a flamethrower (chem tank 14 of 16, area fire first), a machine gun
+// full, a boom pistol, an acid dart rifle and a scattergun with nothing loaded, a seeker rifle that deals void damage, a heavy
+// armor too heavy for her (it lowers Piloting, a Dexterity skill, which the page lowers too), Frightened 3 and
+// Suppressed (a condition of that game the sheet has no code for).
+
+const SF2E_CONFIG = { PF2E: { ammoTypes: { battery: { magazine: 10 }, "chem-tank": { magazine: 8 }, "projectile-ammo": { magazine: false } }, damageTypes: { void: "Void", fire: "Fire", piercing: "Piercing", force: "Force" } } };
+const starfinderSkills = { ...SKILLS, computers: "int", piloting: "dex" };
+const starfinderConvert = (actor, options) => convert(actor, { converter: starfinder, shape: SF2E_SHEET, ...options });
+const starfinderFixture = options => {
+  const { captured, formulas, expected } = fixture("obozaya", "sf2e");
+  return { ...starfinderConvert(revive(captured), { formulas, ...options }), expected, captured };
+};
+const withStarfinder = run => {
+  globalThis.CONFIG = SF2E_CONFIG;
+  try { return run(); } finally { delete globalThis.CONFIG; }
+};
+const strikeNamed = (sheet, name) => sheet.strikes.find(entry => entry.name === `Commercial ${name}`);
+
+test("sf2e: the converter is the Pathfinder one with the Starfinder variant", () => {
+  assert.equal(starfinder.system, "sf2e");
+  assert.equal(starfinder.prepare, prepare);
+  assert.deepEqual(starfinder.SF2E.coins, ["credits", "upb"]);
+  assert.deepEqual(Object.keys(starfinder.SF2E.skills).slice(-2), ["computers", "piloting"]);
+  assert.deepEqual(Object.values(starfinder.SF2E.damageTypes).sort(), ["B", "P", "S", "acid", "cold", "electricity", "fire", "sonic"]);
+});
+
+test("Obozaya: every total of the page is Foundry's, with Computers and Piloting", () => withStarfinder(() => {
+  const { sheet, expected, captured, warnings } = starfinderFixture();
+  const { strikes, bulkLimits, ...totals } = sums(sheet, starfinderSkills);
+  const { strikes: shown, ...numbers } = expected.numbers;
+  assert.deepEqual(totals, numbers);
+  // Walking Armory raises the limits by half the Constitution modifier and by all of it (+2 here): sent as a bonus of 1 and 2.
+  assert.deepEqual(sheet.bulkBonus, { encumbered: 1, max: 2 });
+  assert.deepEqual(bulkLimits, { encumbered: captured.bulk.encumberedAfter, max: captured.bulk.max });
+  assert.ok(!warnings.some(warning => warning.startsWith("BULK_DIFFERS:limits")));
+  assert.deepEqual(strikes, shown);
+  assert.equal(sheet.computed.ac, numbers.ac);
+  assert.equal(sheet.computed.classDc, numbers.classDc);
+  assert.deepEqual(sheet.skills.computers, { rank: 2, item: 0 });
+}));
+
+test("Obozaya: the play state, with credits and UPB and the rounds used", () => withStarfinder(() => {
+  const { sheet, expected } = starfinderFixture();
+  assert.deepEqual(sheet.state, expected.state);
+  assert.deepEqual(Object.keys(sheet.state.coins), ["credits", "upb"]);
+}));
+
+test("Obozaya: a fingerprint needs no damage formula and does not move with the rounds used", () => withStarfinder(() => {
+  const { captured } = fixture("obozaya", "sf2e");
+  const { state, ...sections } = starfinderConvert(revive(captured), { fingerprint: true }).sheet;
+  const fired = structuredClone(captured);
+  const battery = fired.data.actions.find(action => action.slug === "laser-rifle").ammunition.loaded[0];
+  battery.quantity -= 2;
+  const { state: other, ...again } = starfinderConvert(revive(fired), { fingerprint: true }).sheet;
+  assert.deepEqual(again, sections);
+  assert.notDeepEqual(other, state);
+}));
+
+test("Obozaya: a magazine weapon's capacity is its magazine's, the others' is the weapon's", () => withStarfinder(() => {
+  const { sheet } = starfinderFixture();
+  const magazine = name => { const { capacity, expend } = strikeNamed(sheet, name); return [capacity, expend]; };
+  // The weapon's own capacity is 1 (one magazine); the rounds are the battery's or the chem tank's.
+  assert.deepEqual(magazine("Laser Rifle"), [20, 2]);
+  assert.deepEqual(magazine("Boom Pistol"), [10, 2]);
+  assert.deepEqual(magazine("Flamethrower"), [16, 2]);
+  assert.deepEqual(magazine("Semi-Auto Pistol"), [10, 1]);
+  assert.deepEqual(magazine("Machine Gun"), [20, 1]);
+  assert.deepEqual(magazine("Scattergun"), [4, 1]);
+  assert.deepEqual([sheet.strikes.find(entry => entry.ext === "unarmed").capacity, sheet.strikes.find(entry => entry.ext === "unarmed").expend], [0, 1]);
+  const { ammoUsed } = sheet.state;
+  const used = name => ammoUsed[strikeNamed(sheet, name).ext] ?? 0;
+  assert.deepEqual(["Laser Rifle", "Boom Pistol", "Flamethrower", "Semi-Auto Pistol", "Machine Gun", "Scattergun", "Acid Dart Rifle", "Seeker Rifle"].map(used), [6, 2, 2, 3, 0, 4, 5, 1]);
+}));
+
+test("Obozaya: the scattergun and the flamethrower are strikes, the machine gun's automatic fire is not", () => withStarfinder(() => {
+  const { sheet } = starfinderFixture();
+  const names = sheet.strikes.map(({ name }) => name);
+  assert.equal(names.filter(name => name === "Commercial Machine Gun").length, 1);
+  assert.deepEqual(["Flamethrower", "Scattergun"].map(name => strikeNamed(sheet, name)?.ext), ["YfvrFyvDA6UavQQ0", "Fl4h81L5WQ5r4VPW"]);
+  assert.equal(sheet.strikes.length, 9);
+}));
+
+test("Obozaya: the eight damage types stay, any other is written out and told", () => withStarfinder(() => {
+  const { sheet, warnings } = starfinderFixture();
+  assert.deepEqual(["Laser Rifle", "Boom Pistol", "Acid Dart Rifle", "Semi-Auto Pistol"].map(name => strikeNamed(sheet, name).damageType), ["fire", "sonic", "acid", "P"]);
+  const seeker = strikeNamed(sheet, "Seeker Rifle");
+  assert.equal(seeker.damageType, undefined);
+  assert.deepEqual([seeker.dice, seeker.die, seeker.bonus, seeker.damageNotes], [1, 10, 1, "void"]);
+  assert.deepEqual(warnings.filter(code => code.startsWith("STRIKE_ADJUSTED")), [`STRIKE_ADJUSTED:${seeker.ext}`]);
+}));
+
+test("Obozaya: the armor check penalty lowers Piloting, which the page applies itself: nothing goes into the box", () => withStarfinder(() => {
+  const { sheet, warnings, captured } = starfinderFixture();
+  assert.deepEqual([sheet.armor.penalises, sheet.armor.checkPenalty], [true, -3]);
+  assert.deepEqual(sheet.skills.piloting, { rank: 1, item: 0 });
+  assert.ok(!warnings.includes("BONUS_FOLDED:skills.piloting"));
+  // Athletics is one of the four the page lowers by itself.
+  assert.equal(sheet.skills.athletics.item, 0);
+  assert.ok(captured.skills.piloting.check.modifiers.some(entry => entry.slug === "armor-check-penalty"));
+}));
+
+test("Obozaya: Frightened is kept, a condition of the game with no code is told", () => withStarfinder(() => {
+  const { sheet, warnings } = starfinderFixture();
+  assert.deepEqual(sheet.state.conditions, { frightened: 3 });
+  assert.ok(warnings.includes("CODE_UNKNOWN:suppressed"));
+}));
+
+test("Obozaya: the story keeps the keys of Pathfinder, the labels are the site's", () => withStarfinder(() => {
+  const { sheet } = starfinderFixture();
+  assert.deepEqual([sheet.story.ethnicity, sheet.story.nationality, sheet.story.age], ["Vesk-Vault", "Absalom Station", "31"]);
+  assert.equal(sheet.story.backstory, "Veteran of the Veskarium.");
+  assert.deepEqual(sheet.languages.value, ["common", "vesk"]);
+}));
+
+test("sf2e: only credits and UPB are the purse, the four Pathfinder coins are ignored, and the largest purse is the site's", () => {
+  const purse = { pp: 3, gp: 4, sp: 5, cp: 6, credits: 1_500_000_000, upb: 12 };
+  const actor = { level: 1, system: {}, inventory: { currency: purse } };
+  const starfinderSheet = starfinderConvert(actor);
+  assert.deepEqual(starfinderSheet.sheet.state.coins, { credits: 999_999_999, upb: 12 });
+  assert.ok(starfinderSheet.warnings.includes("VALUE_CLAMPED:coins.credits"));
+  assert.deepEqual(convert(actor).sheet.state.coins, { pp: 3, gp: 4, sp: 5, cp: 6 });
+  // Pathfinder sends nothing of the magazine.
+  const pathfinder = convert({ level: 1, system: { actions: [weaponStrike("AAAAAAAAAAAAAAAA")] } }).sheet;
+  assert.equal("capacity" in pathfinder.strikes[0] || "ammoUsed" in pathfinder.state, false);
+});
+
+test("sf2e: a magazine weapon with nothing loaded has no capacity, an empty battery is all used", () => withStarfinder(() => {
+  const rifle = (ammunition, ammo = { baseType: "battery", capacity: 1 }, expend = 2) => ({ ...weaponStrike("AAAAAAAAAAAAAAAA", { label: "Rifle", ...(ammunition ? { ammunition } : {}) }),
+    item: { ...weaponStrike("AAAAAAAAAAAAAAAA").item, isMelee: false, range: { increment: 100 }, system: { traits: { value: [] }, damage: { dice: 1, die: "d8", damageType: "fire" }, ammo, expend } } });
+  const read = (...args) => { const { sheet } = starfinderConvert({ level: 1, system: { actions: [rifle(...args)] } }); return [sheet.strikes[0].capacity, sheet.strikes[0].expend, sheet.state.ammoUsed]; };
+  assert.deepEqual(read({ capacity: 1, loaded: [] }), [0, 2, {}]);
+  assert.deepEqual(read({ capacity: 1, loaded: [{ quantity: 0, max: 20 }] }), [20, 2, { AAAAAAAAAAAAAAAA: 20 }]);
+  assert.deepEqual(read({ capacity: 1, loaded: [{ quantity: 20, max: 20 }] }), [20, 2, {}]);
+  assert.deepEqual(read(null, null, null), [0, 1, {}]);
+  // A weapon fed by rounds: two stacks of one weapon's capacity, what is not loaded is used, and the count never passes the capacity.
+  const rounds = { baseType: "projectile-ammo", capacity: 10 };
+  assert.deepEqual(read({ capacity: 10, loaded: [{ quantity: 3, max: 6 }, { quantity: 4, max: 7 }] }, rounds, 1), [10, 1, { AAAAAAAAAAAAAAAA: 3 }]);
+  assert.deepEqual(read({ capacity: 10, loaded: [{ quantity: 14, max: 14 }] }, rounds, 1), [10, 1, {}]);
+  assert.deepEqual(read({ capacity: 10, loaded: [] }, rounds, 1), [10, 1, { AAAAAAAAAAAAAAAA: 10 }]);
+  // Its ammunition built in, a weapon holds nothing loaded and Foundry counts no round: nothing is used.
+  assert.deepEqual(read({ capacity: 3, loaded: [] }, { baseType: null, builtIn: true, capacity: 3 }, 1), [3, 1, {}]);
+  // Never past the contract's bounds, whatever a homebrew weapon holds.
+  assert.deepEqual(read({ capacity: 5000, loaded: [] }, rounds, 500), [999, 99, { AAAAAAAAAAAAAAAA: 999 }]);
+}));
+
+test("sf2e: a weapon struck with and fired in area keeps one strike, its usages come after it", () => {
+  const strike = (id, label, type = "strike", more = {}) => ({ ...weaponStrike(id, { label }), type, ...more });
+  const struck = strike("AAAAAAAAAAAAAAAA", "Gun");
+  const actions = [strike("AAAAAAAAAAAAAAAA", "Gun", "area-fire", { altUsages: [struck, { ...strike("AAAAAAAAAAAAAAAA", "Gun", "auto-fire") }] }),
+    strike("BBBBBBBBBBBBBBBB", "Rifle", "strike", { altUsages: [strike("BBBBBBBBBBBBBBBB", "Rifle", "auto-fire")] })];
+  const { sheet } = starfinderConvert({ level: 1, system: { actions } });
+  assert.deepEqual(sheet.strikes.map(byExt), ["AAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBB"]);
 });

@@ -6,9 +6,14 @@ All notable changes to the JDR Ninja module for Foundry VTT are listed here.
 
 ### Added
 
-- **Atlas:** syncing a D&D5e, Daggerheart, or Pathfinder 2e character also fills its
+- **Atlas:** Mongoose Traveller 2e characters can be synced, with their complete play sheet:
+  scores, skills, careers, weapons with their magazines, armour, equipment, wounds, radiation, and
+  credits.
+- **Atlas:** syncing a D&D5e, Daggerheart, Pathfinder 2e, or Starfinder 2e character also fills its
   play sheet in Atlas: attacks, spells or domain cards, features with their descriptions,
-  inventory, hit points, and spent resources. Secret blocks are never sent.
+  inventory, hit points, and spent resources. Secret blocks are never sent. A Starfinder 2e
+  character also brings its credits, its UPB, and the magazine size of each weapon.
+  The Bulk limits raised by a feat or an item (Walking Armory, Hefty Hauler) come through too.
 - **Atlas:** when the play sheet differs from Foundry, or could not be saved, the
   character's row says so and lists the items concerned.
 - **Atlas:** when a character's portrait is chosen on the site, the module stops
@@ -16,7 +21,7 @@ All notable changes to the JDR Ninja module for Foundry VTT are listed here.
 
 ### Changed
 
-- **Atlas:** a character of these three systems also shows as changed when its items,
+- **Atlas:** a character of these five systems also shows as changed when its items,
   spells, or descriptions change. Characters synced with an earlier version show
   as changed once after the update: sync them to fill their play sheet.
 

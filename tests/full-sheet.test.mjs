@@ -162,7 +162,7 @@ test("half a surrogate pair and control characters never travel", async () => {
 
 // ── the push and the creation ──
 
-test("the full sheet goes with every push and every creation of the three systems, and with no other", async () => {
+test("the full sheet goes with every push and every creation of the five systems, and with no other", async () => {
   for (const systemId of FULL_SHEET_SYSTEMS) {
     game.system = { id: systemId, version: "99.0.0" };
     requests = [];
@@ -173,9 +173,10 @@ test("the full sheet goes with every push and every creation of the three system
     assert.equal(pushes()[0].body.fullSheet.identity.label, "Elf");
     assert(pushes().every(request => request.body.rpgData));
   }
-  game.system = { id: "sf2e", version: "99.0.0" };
-  assert.equal(fullSheetFingerprintData(character("sf"), "sf2e"), null);
-  assert.equal((await buildFullSheet(character("sf"), { locale: "fr" })).fullSheet, null);
+  assert.deepEqual([...FULL_SHEET_SYSTEMS], ["dnd5e", "daggerheart", "pf2e", "sf2e", "mgt2"]);
+  game.system = { id: "fallout", version: "99.0.0" };
+  assert.equal(fullSheetFingerprintData(character("fo"), "fallout"), null);
+  assert.equal((await buildFullSheet(character("fo"), { locale: "fr" })).fullSheet, null);
 });
 
 test("a converter that fails or blocks never stops the summary, and the GM reads why", async () => {
@@ -297,7 +298,7 @@ test("a sheet edited while it is being sent reads as changed afterwards", async 
   assert.equal(sheetHasChanged(actor), true);
 });
 
-test("a link of module 0.7.0 shows its character once for the three systems only; a link without a fingerprint does not", () => {
+test("a link of module 0.7.0 shows its character once for the five systems only; a link without a fingerprint does not", () => {
   const actor = character("a");
   getLink(actor).sheetHash = "0.7.0-summary-hash";
   assert.equal(sheetHasChanged(actor), true);

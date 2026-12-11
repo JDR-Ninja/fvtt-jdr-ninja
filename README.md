@@ -73,10 +73,19 @@ then send its sheet and portrait. Each linked actor shows its Atlas character an
 with links to its public page and to its Atlas workshop page.
 
 Supports **D&D5e, Pathfinder 2e, Starfinder 2e, The One Ring 2e, WFRP4e, Daggerheart,
-and Fallout: The Roleplaying Game** (including robot characters).
+Mongoose Traveller 2e, and Fallout: The Roleplaying Game** (including robot characters).
+
+With **D&D5e, Daggerheart, Pathfinder 2e, Starfinder 2e, and Mongoose Traveller 2e**, each sync also fills the character's
+**play sheet** in Atlas: attacks, spells or domain cards, features with their descriptions,
+inventory, hit points, and spent resources. Secret blocks in descriptions are never sent.
+When the play sheet differs from Foundry (a text too long, a value it does not support), the
+character's row in the **Characters** tab says so, and **Detail** lists what is concerned.
+Changing hit points or spending resources does not mark a character as changed: sync it
+again to update them in Atlas.
+
 Sync is for the GM who owns the Atlas world, and your subscription must include it.
 With Daggerheart, sync a Druid outside beastform: a sync during a transformation sends
-the transformed traits and Evasion.
+the transformed traits and Evasion, and leaves the play sheet as it was.
 
 ![Atlas Sync window listing what needs an action, with its To do, Characters, Articles, Queue and Options tabs](docs/images/atlas-sync.png)
 
@@ -123,8 +132,9 @@ Nothing is deleted automatically: an item **Deleted on the site** or **Deleted i
 asks you to choose (**Remove the link**, **Delete the journal**, **Receive again** or
 **Exclude**). A character is managed by Foundry or on the site, never both: when Foundry
 manages it, its sheet and portrait can no longer be edited on the site. Linking an actor to
-a character managed on the site asks **Manage this character from Foundry?** first. The
-**Managed by Foundry** switch is on the character's Atlas page.
+a character managed on the site asks **Manage this character from Foundry?** first. On the
+site, the choice is the **Sheet and portrait** setting, in the **Player** tab of the
+character's Atlas page.
 
 You also find the sync in the menu of a character sheet or a journal (**Sync with Atlas**,
 **Open in Atlas**, **Send to Atlas**, **Link to an existing article**), and the **Atlas** menu
