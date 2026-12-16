@@ -104,7 +104,7 @@ the transformed traits and Evasion, and leaves the play sheet as it was.
 The first import receives the articles of your Atlas world as Foundry journals. Nothing is
 sent to the site during a first import.
 
-1. The window opens on **First import of the world**: the number of articles, the estimated
+1. The **To do** and **Articles** tabs show **First import of the world**: the number of articles, the estimated
    duration, and the folder **Atlas: world name** that will be created in the journals,
    with one subfolder per type.
 2. If journals already have the name of an article, choose **Link this journal to the article**
@@ -113,6 +113,8 @@ sent to the site during a first import.
    tells you when it ends. The site handles requests one after another to protect its
    database, so the window can show **Waiting: position 2 in the queue**; a large world
    takes several minutes.
+
+The **Characters** tab does not wait for the first import: you can sync characters before it.
 
 **GM secrets** stay on the site by default: a player who opens the browser console can
 read every journal of the world, even those hidden from them. **Include secrets**, in the

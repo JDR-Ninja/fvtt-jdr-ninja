@@ -56,13 +56,13 @@ test("the first import goes from the summary to the job to « À traiter » by i
   ctx.foundry.addJournal({ name: "La cité d'Althar", html: "<p>Mon texte</p>" });
   ctx.foundry.windowIsOpen = true;
   const app = await opened();
-  assert.equal(app._s.stage, "import");
+  assert.deepEqual([app._s.stage, app._s.gate], ["main", "import"]);
   assert(flat(app.html).includes(escape(FR("sync.first.duplicates").replace("{count}", "1"))), "the existing journal is offered for linking");
   await app._importWorld();
-  assert.equal(app._s.stage, "job");
+  assert.equal(app._s.gate, "job");
   await ctx.engine.whenIdle();
   await settle();
-  assert.equal(app._s.stage, "main");
+  assert.deepEqual([app._s.stage, app._s.gate], ["main", null]);
   assert.equal(ctx.site.saved ?? 0, 0, "a first import only pulls");
   const linked = [...ctx.foundry.journals.values()].find(journal => journal.link?.atlasEntryId === A);
   assert(linked, "the journal with the same name was linked, as chosen by default");

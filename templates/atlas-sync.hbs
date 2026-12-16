@@ -1,4 +1,4 @@
-{{!-- The all-in-one Atlas sync window (mocks S1 to S11). `stage` picks the screen; the lists live in templates/atlas-sync/. --}}
+{{!-- The all-in-one Atlas sync window (mocks S1 to S11). `stage` picks the screen; `gate` puts the first import or a job in front of « À traiter » and « Articles »; the lists live in templates/atlas-sync/. --}}
 <div class="standard-form jn-layout jn-atlas" data-stage="{{stage}}" aria-busy="{{#if busy}}true{{else}}false{{/if}}">
   {{#if bar}}
     <header class="jn-atlas-bar">
@@ -35,6 +35,7 @@
         {{/each}}
       </nav>
       <section class="jn-pane" data-section="{{section}}">
+        {{#if gate}}{{> "modules/jdr-ninja/templates/atlas-sync/stages.hbs"}}{{/if}}
         {{#if todo}}{{> "modules/jdr-ninja/templates/atlas-sync/todo.hbs"}}{{/if}}
         {{#if characters}}{{> "modules/jdr-ninja/templates/atlas-sync/characters.hbs"}}{{/if}}
         {{#if articles}}{{> "modules/jdr-ninja/templates/atlas-sync/articles.hbs"}}{{/if}}

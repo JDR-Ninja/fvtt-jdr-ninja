@@ -2,7 +2,13 @@
 
 All notable changes to the JDR Ninja module for Foundry VTT are listed here.
 
-## [0.8.0] - Unreleased
+## [0.8.1] - Unreleased
+
+### Fixed
+
+- **Atlas:** characters can be synced before the first import of the world, and while an import runs or has stopped. Only the article lists wait for the import.
+
+## [0.8.0] - 2026-12-11
 
 ### Added
 
@@ -96,7 +102,8 @@ All notable changes to the JDR Ninja module for Foundry VTT are listed here.
 
 First tagged release.
 
-[0.8.0]: https://github.com/JDR-Ninja/fvtt-jdr-ninja/compare/v0.7.0...HEAD
+[0.8.1]: https://github.com/JDR-Ninja/fvtt-jdr-ninja/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/JDR-Ninja/fvtt-jdr-ninja/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JDR-Ninja/fvtt-jdr-ninja/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JDR-Ninja/fvtt-jdr-ninja/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/JDR-Ninja/fvtt-jdr-ninja/compare/v0.4.0...v0.5.0

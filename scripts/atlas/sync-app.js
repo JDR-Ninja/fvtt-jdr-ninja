@@ -77,7 +77,9 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** What the window knows about the connection: which screen it is on and what the site last said. */
   _s = { stage: "loading", ctx: null, blocked: null, connectReason: "first", accountName: "", section: "todo", summary: null,
-    importOptions: false, campaigns: [], campaignError: "", notice: null, articlesLoaded: false, jobWasActive: false };
+    importOptions: false, campaigns: [], campaignError: "", notice: null, articlesLoaded: false, jobWasActive: false,
+    /** What stands in front of « À traiter » and « Articles » only: "import" (the first import is not done), "job" (a bulk job runs or stopped), or null. */
+    gate: null };
   _flow = new PairingFlow({ onChange: () => this._redraw() });
   _loadToken = 0;
   _loadController = null;
@@ -121,6 +123,8 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
   _unbindMenus = null;
   _scheduled = false;
   _listening = null;
+  /** A job ended while a character send was running: the window reloads when the send is over, not before. */
+  _reloadPending = false;
 
   // ── opening ────────────────────────────────────────────────────────────────
 
@@ -169,6 +173,8 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const controller = this._loadController = new AbortController();
     const token = ++this._loadToken;
     const current = () => token === this._loadToken && !this._closed;
+    // This load reads the fresh state: a reload asked before it is answered by it.
+    this._reloadPending = false;
     if (!soft || this._s.stage === "loading") this._s.stage = "loading";
     this._busy = true;
     this._loading = true;
@@ -184,7 +190,13 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     } finally {
       if (current()) { this._busy = false; this._loading = false; await this._redraw(); }
     }
-    if (current() && this._s.stage === "main") await this._applyPlace();
+    if (current() && this._s.stage === "main") {
+      await this._applyPlace();
+      // A reload that lands on « Articles » (the job it was waiting behind has ended) reads the whole list now.
+      if (current() && !this._s.gate && this._s.section === "articles" && !this._s.articlesLoaded) await this._loadArticles();
+    }
+    // A job that ended while this load was reading asked for another one (it reads the end, so it cannot ask again).
+    if (current()) this._flushReload();
   }
 
   async _resolve(signal) {
@@ -212,31 +224,37 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!atlasWorldId()) {
       // One world: it is preselected. Several: the GM picks (the header's picker, with no import before).
       if (context.worlds.length !== 1) return { ...patch, stage: "world", summary: null };
-      await engine.chooseWorld(context.worlds[0].id);
+      const chosen = await engine.chooseWorld(context.worlds[0].id);
+      // A job still pending (saved with the world, not followed yet) keeps the world it was asked for: said, never reported as chosen.
+      if (!chosen?.ok) return { ...patch, stage: "blocked", blocked: { kind: "error", status: chosen?.status, message: localizeStatus(chosen?.status) } };
       world = context.worlds[0];
       patch.ctx = { ...context, world };
     }
     return { ...patch, ...(await this._resolveWorld(signal)) };
   }
 
-  /** The chosen world: a job in progress, the first import, or the lists. */
+  /** The chosen world: the window is on its lists; a job in progress or the first import stands in front of two of them only (the gate). */
   async _resolveWorld(signal) {
     const engine = this._engine;
     if (String(game.settings.get(MODULE_ID, SETTINGS.liveJobId) ?? "").trim() && !engine.jobView()) engine.follow?.();
     const job = engine.jobView();
-    if (jobIsActive(job) || jobIsStopped(job)) { this._s.jobWasActive = jobIsActive(job); return { stage: "job" }; }
+    if (jobIsActive(job) || jobIsStopped(job)) { this._s.jobWasActive = jobIsActive(job); return this._enterMain({ gate: "job", summary: null, articlesLoaded: false }, signal); }
     const plan = await engine.refresh({ signal });
     if (signal.aborted) return null;
     if (!plan.ok && !plan.needsBulk) {
       if (RECONNECT_STATUSES.has(plan.status)) return { stage: "connect", connectReason: "reconnect" };
       return { stage: "blocked", blocked: { kind: "error", status: plan.status, message: localizeStatus(plan.status) } };
     }
-    if (plan.mode === "firstImport") return { stage: "import", summary: plan.firstImport, importOptions: false };
-    const patch = { stage: "main", summary: null, articlesLoaded: false, notice: plan.needsBulk ? { level: "warning", text: game.i18n.localize(cursorExpiredKey()) } : null };
+    if (plan.mode === "firstImport") return this._enterMain({ gate: "import", summary: plan.firstImport, importOptions: false, articlesLoaded: false }, signal);
+    return this._enterMain({ gate: null, summary: null, articlesLoaded: false, notice: plan.needsBulk ? { level: "warning", text: game.i18n.localize(cursorExpiredKey()) } : null }, signal);
+  }
+
+  /** The lists' state, whatever the gate: the campaigns and the linked characters are read, as the characters do not wait for the articles. */
+  async _enterMain(patch, signal) {
     await this._loadCampaigns(signal);
     // The sheets of the linked characters are read once per load (then one at a time, when a document of the actor changes).
     sheetWatch().recompute();
-    return { ...patch, campaigns: this._s.campaigns, campaignError: this._s.campaignError };
+    return { stage: "main", ...patch, campaigns: this._s.campaigns, campaignError: this._s.campaignError };
   }
 
   /** The account's name for the header while Atlas is off (the one request the account answers without Atlas). */
@@ -278,10 +296,24 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
   _onEngine() {
     if (this._closed) return;
     const job = this._engine.jobView();
-    const wasJob = this._s.stage === "job";
-    if (wasJob && !this._loading && (!job || job.state === JOB_STATE.done)) { void this.load(null, null, { soft: true }); return; }
-    if (["main", "import"].includes(this._s.stage) && jobIsActive(job)) this._s.stage = "job";
+    const wasJob = this._s.stage === "main" && this._s.gate === "job";
+    if (wasJob && (!job || job.state === JOB_STATE.done)) {
+      // The characters never wait for a job: a send (or a load) in progress keeps its window and its result, the reload comes after it.
+      if (this._sending() || this._loading) this._reloadPending = true; else void this.load(null, null, { soft: true });
+      return;
+    }
+    if (this._s.stage === "main" && (jobIsActive(job) || jobIsStopped(job))) this._s.gate = "job";
     this._schedule();
+  }
+
+  /** A character send or a « À traiter » run is in progress. */
+  _sending() { return this._busy || this._run !== null || this._roster !== null; }
+
+  /** After a send: the reload a job's end asked for, now that nothing is in progress. */
+  _flushReload() {
+    if (!this._reloadPending || this._closed || this._sending() || this._loading) return;
+    this._reloadPending = false;
+    void this.load(null, null, { soft: true });
   }
 
   _subscribe() {
@@ -304,7 +336,8 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _getHeaderControls() {
     if (this._s.stage !== "main") return [];
-    return [{ icon: "fa-solid fa-rotate", label: tr("sync.options.recheck"), action: "recheckAll", visible: true },
+    // « Tout revérifier » is not offered before the first import (its duplicates check) nor while a job runs.
+    return [...(this._s.gate ? [] : [{ icon: "fa-solid fa-rotate", label: tr("sync.options.recheck"), action: "recheckAll", visible: true }]),
       { icon: "fa-solid fa-clipboard", label: tr("sync.options.copyReport"), action: "copyReport", visible: true }];
   }
 
@@ -325,9 +358,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const worldName = ctx?.world?.title ?? "";
     if (stage === "loading") bar.pill = pillOf("info", tr("panel.state.checking"), PROGRESS_ICON);
     else if (stage === "enable") bar.pill = pillOf("neutral", tr("panel.state.disabled"));
-    else if (stage === "job") {
-      bar.pill = jobIsStopped(engine.jobView()) ? pillOf("error", tr("panel.state.error")) : pillOf("info", tr("sync.job.pill")); bar.account = ""; bar.worldName = worldName ? trf("sync.header.world", { name: worldName }) : "";
-    } else if (stage === "blocked") {
+    else if (stage === "blocked") {
       const kind = s.blocked?.kind;
       bar.pill = kind === "subscription" ? pillOf("warning", tr("panel.state.subscriptionRequired"))
         : kind === "notOwner" ? pillOf("warning", tr("panel.state.attention"))
@@ -335,8 +366,12 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (kind === "unavailable") bar.account = "";
       if (ctx && ["subscription", "notOwner"].includes(kind) && worlds.length) bar.worlds = { options: worlds, placeholder: "" };
     } else {
-      bar.pill = pillOf("success", tr("panel.state.active"));
+      bar.pill = stage === "main" && s.gate === "job"
+        ? (jobIsStopped(engine.jobView()) ? pillOf("error", tr("panel.state.error")) : pillOf("info", tr("sync.job.pill")))
+        : pillOf("success", tr("panel.state.active"));
       bar.worlds = { options: worlds, placeholder: atlasWorldId() ? "" : tr("sync.header.pickWorld") };
+      // A job belongs to its world: the picker gives way to the world's name while it runs or is stopped.
+      if (stage === "main" && engine.jobPending()) { bar.worlds = null; bar.worldName = worldName ? trf("sync.header.world", { name: worldName }) : ""; }
       if (stage === "main") {
         bar.refresh = true;
         const date = momentText(engine.header().lastSyncAtUtc);
@@ -353,8 +388,9 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
   async _prepareContext() {
     const s = this._s, engine = this._engine, stage = s.stage;
     this._captureFocus();
-    const ctx = { stage, busy: this._busy || this._run !== null || this._roster !== null, is: Object.fromEntries(["loading", "connect", "enable", "blocked", "world", "import", "job", "main"].map(name => [name, stage === name])),
-      section: s.section, bar: this._barModel(), notice: s.notice, footer: null };
+    const ctx = { stage, busy: this._busy || this._run !== null || this._roster !== null, is: Object.fromEntries(["loading", "connect", "enable", "blocked", "world", "main"].map(name => [name, stage === name])),
+      section: s.section, bar: this._barModel(), notice: s.notice, footer: null, gate: null };
+    ctx.is.import = false; ctx.is.job = false;
     if (stage === "connect") {
       const flow = this._flow;
       ctx.connect = { heading: tr(s.connectReason === "reconnect" ? "sync.connect.reconnect" : "sync.connect.heading"), pairing: flow.context({ instruction: "sync.connect.instruction", grants: true }),
@@ -366,14 +402,9 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     } else if (stage === "world") {
       const worlds = s.ctx?.worlds ?? [];
       ctx.world = { empty: worlds.length === 0, text: worlds.length === 0 ? tr("sync.noWorld") : tr("sync.header.pickWorld"), link: tr("sync.noWorldLink"), href: this._siteUrl("/atlas/atelier") };
-    } else if (stage === "import") {
-      ctx.import = this._importContext();
-      ctx.footer = this._importFooter();
-    } else if (stage === "job") {
-      ctx.job = jobModel(engine.jobView() ?? { state: JOB_STATE.queued }, { worldName: s.ctx?.world?.title ?? "" });
-      ctx.footer = { note: "", primary: null, cancel: ctx.job.failed ? null : { action: "cancelJob", label: ctx.job.cancel }, retry: ctx.job.failed ? { action: "retryJob", label: ctx.job.retry } : null };
     } else if (stage === "main") {
       Object.assign(ctx, this._mainContext());
+      ctx.is.import = ctx.panel === "import"; ctx.is.job = ctx.panel === "job";
     }
     return ctx;
   }
@@ -404,10 +435,12 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
   _optionsContext() {
     const engine = this._engine;
     const exclusions = { types: [], ...(game.settings.get(MODULE_ID, SETTINGS.exclusions) ?? {}) };
-    return { opt: optionsModel({ exclusions, newAccess: game.settings.get(MODULE_ID, SETTINGS.newArticleAccess) || ACCESS.draft,
+    const opt = optionsModel({ exclusions, newAccess: game.settings.get(MODULE_ID, SETTINGS.newArticleAccess) || ACCESS.draft,
       includeSecrets: game.settings.get(MODULE_ID, SETTINGS.includeSecrets) === true,
       claimable: game.settings.get(MODULE_ID, SETTINGS.markCreatedAsClaimable) === true,
-      recheckMinutes: this._recheckMinutes(engine), copied: this._copied }) };
+      recheckMinutes: this._recheckMinutes(engine), copied: this._copied });
+    // The secrets box is locked while a job runs or is stopped: the package it applies was asked with the saved value.
+    return { opt: { ...opt, locked: this._engine.jobPending() } };
   }
 
   /** How long « Tout revérifier » must still wait, from the site's last answer and the last import this world remembers. */
@@ -433,14 +466,32 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return { ...view, rows: [...view.rows, ...sheets], counts: { ...view.counts, todo: view.counts.todo + sheets.length } };
   }
 
+  /** The first import's screen or the job's, in place of the list, in « À traiter » and « Articles » (never in the other sections). */
+  _gateContext(out) {
+    const s = this._s, engine = this._engine;
+    if (s.gate === "import") {
+      out.panel = "import";
+      out.import = this._importContext();
+      out.footer = this._importFooter();
+    } else {
+      out.panel = "job";
+      out.job = jobModel(engine.jobView() ?? { state: JOB_STATE.queued }, { worldName: s.ctx?.world?.title ?? "" });
+      out.footer = { note: "", primary: null, cancel: out.job.failed ? null : { action: "cancelJob", label: out.job.cancel }, retry: out.job.failed ? { action: "retryJob", label: out.job.retry } : null };
+    }
+    out.gate = s.gate;
+  }
+
   _mainContext() {
     const s = this._s, engine = this._engine, view = this._todoView();
+    const gated = Boolean(s.gate) && ["todo", "articles"].includes(s.section);
     const rail = SECTIONS.map(section => ({ section, current: section === s.section, label: tr(`sync.rail.${section}`),
-      count: section === "todo" ? view.counts.todo : section === "characters" ? this._rosterCount() : section === "articles" ? view.counts.articles
+      count: (section === "todo" || section === "articles") && s.gate ? "" : section === "todo" ? view.counts.todo : section === "characters" ? this._rosterCount() : section === "articles" ? view.counts.articles
         : section === "queue" ? (engine.queueView().live ? 1 : "") : "" }));
-    const out = { rail, nothing: tr("sync.footer.actionsHint") };
+    const out = { rail, nothing: tr("sync.footer.actionsHint"), preImport: Boolean(s.gate) };
     const selectedId = this._selected.kind === "article" ? this._selected.id : "";
-    if (s.section === "todo") {
+    if (gated) {
+      this._gateContext(out);
+    } else if (s.section === "todo") {
       const todo = todoModel({ view, edits: this._edits, batchAccess: this._batchAccess, results: this._results, selectedId,
         includeSecrets: game.settings.get(MODULE_ID, SETTINGS.includeSecrets) === true, atlasUrl: row => this._atlasUrl(row), running: Boolean(this._run),
         filters: this._todoFilters, limit: this._todoLimit });
@@ -592,12 +643,17 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!this._closed) await this.load();
   }
 
+  /** A job is running or stopped: it belongs to its world and to its secrets setting, which stay as they are. */
+  _jobHolds() { return this._engine.jobPending(); }
+
   async _chooseWorld(worldId) {
     if (this._busy || !worldId || worldId === atlasWorldId()) return;
+    if (this._jobHolds()) return this._redraw();
     const engine = this._engine;
     const impact = engine.worldChangeImpact(worldId);
     if (impact > 0 && !(await ask({ title: tr("sync.header.changeWorldTitle"), text: tr("sync.header.changeWorldText") }))) return this._redraw();
-    await engine.chooseWorld(worldId);
+    const chosen = await engine.chooseWorld(worldId);
+    if (!chosen?.ok) { this._s.notice = { level: "error", text: localizeStatus(chosen?.status) }; return this._redraw(); }
     await game.settings.set(MODULE_ID, SETTINGS.campaignId, "");
     this._edits.clear(); this._results = new Map(); this._runNote = null;
     return this.load(null, null, { soft: false });
@@ -610,11 +666,12 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!SECTIONS.includes(section) || section === this._s.section) return undefined;
     this._s.section = section;
     this._selected = { kind: "", id: "" };
-    if (section === "articles" && !this._s.articlesLoaded) return this._loadArticles();
+    if (section === "articles" && !this._s.articlesLoaded && !this._s.gate) return this._loadArticles();
     return this._redraw();
   }
 
   async _loadArticles() {
+    if (this._s.gate) return this._redraw();
     this._busy = true;
     await this._redraw();
     const result = await this._engine.loadFullManifest({ signal: this._loadController?.signal });
@@ -639,17 +696,18 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** « Importer le monde »: asks the site for the bulk read with the GM's answers to the duplicates check. */
   async _importWorld() {
-    if (this._busy) return;
+    if (this._busy || this._s.gate !== "import") return;
     const summary = this._s.summary;
     this._busy = true;
     await this._redraw();
     const result = await this._engine.startImport({ duplicateChoices: duplicateChoices(summary, this._dupChoices) });
     this._busy = false;
     if (this._closed) return;
-    if (result.ok) { this._s.stage = "job"; this._s.jobWasActive = true; this._s.importOptions = false; }
+    if (result.ok) { this._s.gate = "job"; this._s.jobWasActive = true; this._s.importOptions = false; }
     else if (result.status === SYNC_STATUS.BULK_COOLDOWN) this._holdRecheck(result);
     else this._s.notice = { level: "error", text: localizeStatus(result.status) };
     await this._redraw();
+    this._flushReload();
   }
 
   _holdRecheck(result) {
@@ -662,7 +720,9 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const result = await this._engine.cancelJob();
     if (this._closed) return;
     if (!result.ok) this._s.notice = { level: "error", text: localizeStatus(result.status) };
-    return this.load(null, null, { soft: false });
+    // A character send in progress keeps its window: the reload comes after it.
+    if (this._sending()) { this._reloadPending = true; return this._redraw(); }
+    return this.load(null, null, { soft: true });
   }
 
   /** « Réessayer » after a stopped job: the package is read again while its id is saved, else the import starts again. */
@@ -696,7 +756,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** « Synchroniser »: the ticked rows, the footer showing the progress, each row its result as it comes. */
   async _syncTodo() {
-    if (this._run || this._busy || this._roster) return;
+    if (this._run || this._busy || this._roster || this._s.gate) return;
     const engine = this._engine;
     const rows = effectiveRows(this._todoView().rows, this._edits, this._batchAccess);
     if (!planOf(rows).canSync) return;
@@ -732,6 +792,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     // A character that was sent has left this list: its remarks are under its row of « Personnages ».
     if (result.playSheets?.length) this._runNote.text += ` ${trf("sync.playSheet.batchElsewhere", { names: result.playSheets.join(", ") })}`;
     await this._redraw();
+    this._flushReload();
   }
 
   /**
@@ -827,10 +888,11 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** « Tout revérifier »: a bulk read of the whole world; the site makes the GM wait an hour between two. */
   async _recheckAll() {
     const engine = this._engine;
-    if (this._recheckMinutes(engine) > 0) return;
+    // Never around the first import's duplicates check, nor over a job that runs.
+    if (this._s.stage !== "main" || this._s.gate || this._recheckMinutes(engine) > 0) return;
     const result = await engine.startImport({});
     if (this._closed) return;
-    if (result.ok) { this._s.stage = "job"; this._s.jobWasActive = true; }
+    if (result.ok) { this._s.gate = "job"; this._s.jobWasActive = true; }
     else if (result.status === SYNC_STATUS.BULK_COOLDOWN) this._holdRecheck(result);
     else this._s.notice = { level: "error", text: localizeStatus(result.status) };
     await this._redraw();
@@ -838,6 +900,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** « Inclure les secrets »: confirmed, saved, then the articles concerned are read again (the job shows as S4). */
   async _changeSecrets(on) {
+    if (this._jobHolds()) return this._redraw();
     const confirmed = await ask({ title: tr("sync.options.secretsConfirmTitle"), text: tr("sync.options.secretsConfirmText") });
     if (!confirmed) return this._redraw();
     const result = await this._engine.setIncludeSecrets(on);
@@ -849,7 +912,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
       // Nothing was received yet: the first import reads with the new setting, the summary is asked again.
       const plan = await this._engine.refresh();
       if (plan.ok && plan.firstImport) this._s.summary = plan.firstImport;
-    } else { this._s.stage = "job"; this._s.jobWasActive = true; }
+    } else { this._s.gate = "job"; this._s.jobWasActive = true; }
     await this._redraw();
   }
 
@@ -869,6 +932,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
   async _applyPlace() {
     const place = this._place;
     if (!place || this._s.stage !== "main") return;
+    const gated = Boolean(this._s.gate);
     this._place = null;
     const engine = this._engine;
     const { section, journalId, entryId, actorId } = place;
@@ -878,6 +942,9 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this._s.section = "characters";
       this._selected = { kind: "actor", id: actorId };
       this._pendingFocus = { kind: "actor", id: actorId };
+    } else if ((journalId || entryId) && gated) {
+      // The articles are not read before the first import (nor under a job): the screen in front of the list says why.
+      this._s.section = section === "articles" ? "articles" : "todo";
     } else if (journalId || entryId) {
       const match = row => (journalId && row.journalId === journalId) || (entryId && row.entryId === entryId);
       const todoRows = engine.view().rows;
@@ -894,7 +961,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (found) { this._selected = { kind: "article", id: found.id }; this._pendingFocus = { kind: "article", id: found.id }; }
     } else if (SECTIONS.includes(section)) {
       this._s.section = section;
-      if (section === "articles" && !this._s.articlesLoaded) { const loaded = await engine.loadFullManifest(); this._s.articlesLoaded = loaded.ok; }
+      if (section === "articles" && !this._s.articlesLoaded && !gated) { const loaded = await engine.loadFullManifest(); this._s.articlesLoaded = loaded.ok; }
     }
     await this._redraw();
   }
@@ -920,7 +987,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (this._closed || !canContinue(stamp).ok) return;
       await work(stamp);
     } catch { this._rosterNote = { level: "warning", text: localizeStatus(STATUS.VALIDATION_FAILED) }; }
-    finally { this._busy = false; if (!this._closed) await this._redraw(); }
+    finally { this._busy = false; if (!this._closed) await this._redraw(); this._flushReload(); }
   }
 
   /** Records the row warning for a sync result: its error, a portrait left out, or nothing. */
@@ -1064,6 +1131,7 @@ export class AtlasSyncApp extends HandlebarsApplicationMixin(ApplicationV2) {
     } finally {
       this._roster = null;
       if (!this._closed) await this._redraw();
+      this._flushReload();
     }
   }
 

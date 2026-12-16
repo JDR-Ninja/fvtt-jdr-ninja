@@ -167,6 +167,7 @@ export const STATUS_TEXT = Object.freeze({
   CHARACTER_MANAGED_ON_SITE: "JDRNINJA.sync.characters.managedOnSiteHint",
   SECRET_NOT_ALLOWED: "JDRNINJA.sync.refusal.secretNotAllowed",
   TOO_LARGE: "JDRNINJA.atlas.error.TOO_LARGE",
+  JOB_ALREADY_RUNNING: "JDRNINJA.sync.job.pill",
 });
 
 /** Localizes an API status code via the module's lang files. */

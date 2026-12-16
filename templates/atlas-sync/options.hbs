@@ -17,7 +17,7 @@
         <span class="jn-muted jn-small">{{localize "JDRNINJA.sync.options.newArticlesHint"}}</span></span></li>
     <li class="jn-row jn-kv"><span>{{localize "JDRNINJA.sync.options.secrets"}}</span>
       <span class="jn-secrets">
-        <label class="jn-check"><input type="checkbox" role="switch" data-control="includeSecrets" {{#if opt.includeSecrets}}checked{{/if}}> {{localize "JDRNINJA.sync.options.includeSecrets"}}</label>
+        <label class="jn-check"><input type="checkbox" role="switch" data-control="includeSecrets" {{#if opt.includeSecrets}}checked{{/if}} {{#if opt.locked}}disabled{{/if}}> {{localize "JDRNINJA.sync.options.includeSecrets"}}</label>
         <span class="notice notice-warning jn-small">{{localize "JDRNINJA.sync.options.secretsWarning"}}</span>
         <span class="jn-muted jn-small">{{localize "JDRNINJA.sync.options.keptHint"}}</span>
       </span></li>

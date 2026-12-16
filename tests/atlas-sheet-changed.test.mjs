@@ -97,6 +97,18 @@ test("the Characters list reads « Fiche modifiée » on that character too, and
   assert.deepEqual(rows, { changed: "sheetChanged", same: "synced" });
 });
 
+test("before the first import a changed sheet still reads « Fiche modifiée » in « Personnages », and « À traiter » (the import screen) counts nothing", async () => {
+  const changed = pushedActor("changed");
+  edit(changed);
+  engine.state.plan = { ok: true, status: "OK", mode: "firstImport" };
+  const app = await opened();
+  assert.equal(app._s.gate, "import");
+  assert.equal(app.lastContext.rail.find(item => item.section === "todo").count, "");
+  assert(app.html.includes('data-state="import"') && !/data-row-id="character:changed"/.test(app.html));
+  await app._section(null, { dataset: { section: "characters" } });
+  assert.deepEqual(Object.fromEntries(app.lastContext.characters.rows.map(row => [row.actorId, row.stateKey])), { changed: "sheetChanged" });
+});
+
 test("a link written by module 0.6.0 has no fingerprint: its character is not listed, even with a different sheet, until its next push", async () => {
   const old = pushedActor("old", { hash: false });
   edit(old);

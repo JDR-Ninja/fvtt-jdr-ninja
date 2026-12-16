@@ -173,7 +173,7 @@ test("S3: several worlds and none chosen shows the picker; choosing one asks fir
   await app._chooseWorld("world-2");
   assert.deepEqual(engine.calls.find(call => call[0] === "chooseWorld"), ["chooseWorld", "world-2"]);
   assert.equal(env.settings.get("atlasCampaignId"), "", "the campaign belongs to a world: forgotten");
-  assert.equal(app._s.stage, "import");
+  assert.deepEqual([app._s.stage, app._s.gate], ["main", "import"]);
 });
 
 test("S3: one world is preselected, and the first import shows its summary with one primary button", async () => {
@@ -181,7 +181,7 @@ test("S3: one world is preselected, and the first import shows its summary with 
   engine.state.plan = { ok: true, status: "OK", mode: "firstImport" };
   const app = await opened();
   assert.deepEqual(engine.calls.find(call => call[0] === "chooseWorld"), ["chooseWorld", "world-1"]);
-  assert.equal(app._s.stage, "import");
+  assert.deepEqual([app._s.stage, app._s.gate], ["main", "import"]);
   const html = app.html;
   assert(has(html, FR("sync.first.heading").replace("{name}", "Althar")));
   assert(has(html, FR("sync.first.articles").replace("{count}", "480").replace("{drafts}", "14")));
@@ -191,7 +191,8 @@ test("S3: one world is preselected, and the first import shows its summary with 
   assert(has(html, FR("sync.first.nothingSent")));
   onePrimary(html, ["importWorld"]);
   assert(has(html, FR("sync.first.button")));
-  assert(!html.includes("jn-rail"), "no list before the first import");
+  assert(html.includes("jn-rail"), "the window is on its sections: the first import stands in front of two of them only");
+  assert(!html.includes("jn-todo") && !html.includes("jn-articles"), "no list before the first import");
 });
 
 test("S3: the duplicates check lists the matching journals with « Lier » preselected, and « Importer le monde » sends the answers", async () => {
@@ -210,7 +211,7 @@ test("S3: the duplicates check lists the matching journals with « Lier » prese
   await app._importWorld();
   const [, options] = engine.calls.find(call => call[0] === "startImport");
   assert.deepEqual(options.duplicateChoices, { e1: { mode: "create" }, e2: { mode: "link", journalId: "J2" } });
-  assert.equal(app._s.stage, "job");
+  assert.deepEqual([app._s.stage, app._s.gate], ["main", "job"]);
 });
 
 test("S3: a refused start says why; the cooldown names the wait", async () => {
@@ -218,7 +219,7 @@ test("S3: a refused start says why; the cooldown names the wait", async () => {
   const app = await opened();
   engine.state.startImport = { ok: false, status: "BULK_COOLDOWN", retryAfterMs: 24 * 60000 };
   await app._importWorld();
-  assert.equal(app._s.stage, "import");
+  assert.deepEqual([app._s.stage, app._s.gate], ["main", "import"]);
   assert(has(app.html, FR("sync.options.recheckWait").replace("{minutes}", "24")));
   engine.state.startImport = { ok: false, status: "NETWORK_ERROR" };
   await app._importWorld();
@@ -236,7 +237,7 @@ test("S3: the secrets line opens the options in place, the switch there changes 
   engine.state.summary = { ...engine.state.summary, includeSecrets: true };
   await app._onChange({ target: { dataset: { control: "includeSecrets" }, type: "checkbox", checked: true } });
   assert.deepEqual(engine.calls.find(call => call[0] === "setIncludeSecrets"), ["setIncludeSecrets", true]);
-  assert.equal(app._s.stage, "import", "no job: the import itself reads with the new setting");
+  assert.equal(app._s.gate, "import", "no job: the import itself reads with the new setting");
   await app._importOptions();
   assert(has(app.html, FR("sync.first.secretsOn")));
 });
@@ -246,7 +247,7 @@ test("S3: the secrets line opens the options in place, the switch there changes 
 test("S4: a queued job shows its position and an empty bar, a running one its progress and the time left, with « Annuler l'importation » and no primary button", async () => {
   engine.state.job = { jobId: "job-1", state: "queued", position: 2, done: 0, total: 0, kind: "import" };
   const app = await opened();
-  assert.equal(app._s.stage, "job");
+  assert.deepEqual([app._s.stage, app._s.gate], ["main", "job"]);
   let html = app.html;
   assert(pill(html, "info", FR("sync.job.pill")));
   assert(has(html, FR("sync.job.waiting").replace("{position}", "2")));
@@ -273,7 +274,7 @@ test("S4: the job goes on in the engine with the window closed: closing leaves i
   engine.state.job = null;
   engine.follow = () => { engine.calls.push(["follow"]); engine.state.job = { jobId: "job-1", state: "running", done: 10, total: 480, kind: "import" }; return Promise.resolve(null); };
   const second = await opened();
-  assert.equal(second._s.stage, "job");
+  assert.deepEqual([second._s.stage, second._s.gate], ["main", "job"]);
   assert(engine.calls.some(call => call[0] === "follow"), "a job saved with the world and not followed yet is followed");
 });
 
@@ -281,14 +282,14 @@ test("S4: the end of the job moves the window to « À traiter », and « Annule
   engine.state.job = { jobId: "job-1", state: "running", done: 5, total: 10, kind: "import" };
   engine.state.rows = sampleRows();
   const app = await opened();
-  assert.equal(app._s.stage, "job");
+  assert.deepEqual([app._s.stage, app._s.gate], ["main", "job"]);
   engine.state.job = { jobId: "job-1", state: "done", done: 10, total: 10, kind: "import" };
   engine.emit();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(app._s.stage, "main");
   engine.state.job = { jobId: "job-2", state: "queued", position: 1, kind: "recheck" };
   engine.emit(); await Promise.resolve(); await Promise.resolve();
-  assert.equal(app._s.stage, "job", "a re-check started elsewhere shows as the same screen");
+  assert.equal(app._s.gate, "job", "a re-check started elsewhere shows as the same screen");
   await app._cancelJob();
   assert(engine.calls.some(call => call[0] === "cancelJob"));
   assert.equal(app._s.stage, "main");
@@ -298,7 +299,7 @@ test("S4: a failed job shows « Erreur », what was received, and « Réessayer 
   engine.state.job = { jobId: "job-1", state: "failed", done: 212, total: 480, failure: { code: "STORAGE" }, error: "STORAGE", resumable: true, kind: "import" };
   const app = await opened();
   const html = app.html;
-  assert.equal(app._s.stage, "job");
+  assert.deepEqual([app._s.stage, app._s.gate], ["main", "job"]);
   assert(pill(html, "error", FR("panel.state.error")));
   assert(has(html, FR("sync.job.stopped").replace("{name}", "Althar").replace("{done}", "212").replace("{total}", "480")));
   onePrimary(html, ["retryJob"]);
@@ -566,7 +567,7 @@ test("S9: « Inclure les secrets » asks first and starts the bulk read; « Secr
   env.answers.push(true);
   await app._onChange({ target: { dataset: { control: "includeSecrets" }, type: "checkbox", checked: true } });
   assert.deepEqual(engine.calls.find(call => call[0] === "setIncludeSecrets"), ["setIncludeSecrets", true]);
-  assert.equal(app._s.stage, "job", "the bulk read shows as the import screen");
+  assert.equal(app._s.gate, "job", "the bulk read shows as the import screen");
 });
 
 test("S9: « Inclure les secrets » refused by the site's one-hour rule says the wait, not a generic error", async () => {
@@ -595,7 +596,7 @@ test("S9: « Tout revérifier » waits an hour: disabled with the wait said, and
   engine.state.queue = { live: null, history: [] };
   await app._recheckAll();
   assert.deepEqual(engine.calls.find(call => call[0] === "startImport"), ["startImport", {}]);
-  assert.equal(app._s.stage, "job");
+  assert.deepEqual([app._s.stage, app._s.gate], ["main", "job"]);
   engine.state.job = null; engine.state.startImport = { ok: false, status: "BULK_COOLDOWN", retryAfterMs: 20 * 60000 };
   await app.load();
   await app._section(null, { dataset: { section: "options" } });

@@ -701,3 +701,72 @@ test("the first-import estimate is the count times 0.75 s, the contract's own ex
   assert.equal(Math.ceil(480 * IMPORT_SECONDS_PER_ARTICLE), 360);
   assert.equal(first.firstImport.estimatedMinutes, Math.max(1, Math.round(first.firstImport.estimatedSeconds / 60)));
 });
+
+// ── a pending bulk job holds the world and the secrets setting ──────────────
+
+const untouched = (ctx, call) => {
+  const before = [ctx.foundry.settings.get(SETTINGS.worldId), ctx.foundry.settings.get(SETTINGS.includeSecrets)];
+  return call().then(result => {
+    assert.deepEqual(result, { ok: false, status: "JOB_ALREADY_RUNNING" });
+    assert.deepEqual([ctx.foundry.settings.get(SETTINGS.worldId), ctx.foundry.settings.get(SETTINGS.includeSecrets)], before, "no setting written");
+  });
+};
+const refusedBoth = async ctx => {
+  await untouched(ctx, () => ctx.engine.chooseWorld("world-2"));
+  await untouched(ctx, () => ctx.engine.setIncludeSecrets(true));
+};
+const allowedBoth = async ctx => {
+  assert.equal(ctx.engine.jobPending(), false);
+  assert.deepEqual(await ctx.engine.chooseWorld("world-2"), { ok: true, status: "OK" });
+  assert.equal(ctx.foundry.settings.get(SETTINGS.worldId), "world-2");
+  assert.equal((await ctx.engine.setIncludeSecrets(false)).ok, true);
+};
+
+test("a job that is queued or running holds the world and the secrets setting; once done they are free", async () => {
+  const ctx = world();
+  ctx.site.jobScript = ["queued", "running"];
+  await ctx.engine.refresh();
+  await ctx.engine.startImport();
+  assert.equal(ctx.engine.jobPending(), true);
+  await refusedBoth(ctx);
+  await ctx.engine.whenIdle();
+  assert.equal(ctx.engine.jobView().state, JOB_STATE.done);
+  await allowedBoth(ctx);
+});
+
+test("a stopped job that can resume holds them; one that failed for good, or was cancelled, does not", async () => {
+  const resumable = setup({ chunk: 200 });
+  for (let i = 0; i < 70; i++) resumable.site.add({ id: guidN(50 + i), title: `Article ${i}`, doc: doc(p(`Texte ${i}.`)) });
+  resumable.foundry.brokenAfterLines = 60;
+  await resumable.engine.refresh();
+  await resumable.engine.startImport();
+  await resumable.engine.whenIdle();
+  assert.equal(resumable.engine.jobView().resumable, true);
+  await refusedBoth(resumable);
+
+  const failed = world();
+  failed.site.jobScript = ["running", { state: "failed", done: 2, failure: { code: "STORAGE" } }];
+  await failed.engine.refresh();
+  await failed.engine.startImport();
+  await failed.engine.whenIdle();
+  assert.equal(failed.engine.jobView().state, JOB_STATE.failed);
+  await allowedBoth(failed);
+
+  const cancelled = world();
+  cancelled.site.jobScript = ["queued", "queued", "queued"];
+  await cancelled.engine.refresh();
+  await cancelled.engine.startImport();
+  assert.equal(cancelled.engine.jobPending(), true);
+  assert.equal((await cancelled.engine.cancelJob()).ok, true);
+  await cancelled.engine.whenIdle();
+  await allowedBoth(cancelled);
+});
+
+test("a job id saved with the world and not followed yet (a reload) holds them too", async () => {
+  const ctx = world();
+  ctx.foundry.settings.set(SETTINGS.liveJobId, "job-saved");
+  assert.equal(ctx.engine.jobPending(), true);
+  await refusedBoth(ctx);
+  ctx.foundry.settings.set(SETTINGS.liveJobId, "");
+  await allowedBoth(ctx);
+});

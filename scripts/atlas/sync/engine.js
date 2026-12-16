@@ -27,6 +27,7 @@ const ROW_STATUSES = new Set([
   SYNC_STATUS.ARTICLE_CONFLICT, SYNC_STATUS.ARTICLE_NOT_FOUND, STATUS.SECRET_NOT_ALLOWED, STATUS.VALIDATION_FAILED, STATUS.TOO_LARGE,
   STATUS.REQUEST_TOO_LARGE, STATUS.LIMIT_REACHED, SITE_STATUS.FIRST_SYNC_REQUIRED
 ]);
+const ACTIVE_JOB_STATES = new Set([JOB_STATE.queued, JOB_STATE.running, JOB_STATE.ready, JOB_STATE.applying]);
 const LOCAL_ACTIONS = new Set([ACTION.unlink, ACTION.deleteJournal, ACTION.exclude]);
 const RECEIVE_ACTIONS = new Set([ACTION.receive, ACTION.keepSite, ACTION.receiveAgain]);
 const SEND_ACTIONS = new Set([ACTION.send, ACTION.keepFoundry]);
@@ -865,6 +866,7 @@ export function createSyncEngine({ adapter, api = AtlasApi, sleep = waitFor, now
    * reads with it, and the window asks the plan again through `refresh()`.
    */
   async function setIncludeSecrets(value, options = {}) {
+    if (jobPending()) return { ok: false, status: SYNC_STATUS.JOB_ALREADY_RUNNING };
     await adapter.settings.set(SETTINGS.includeSecrets, value === true);
     mem.site.clear(); mem.deleted.clear(); mem.fullLoaded = false; mem.pendingCursor = null; mem.fpCache.clear();
     loadState();
@@ -971,11 +973,24 @@ export function createSyncEngine({ adapter, api = AtlasApi, sleep = waitFor, now
   function worldChangeImpact(newWorldId) {
     return liveJournals().filter(j => j.link && j.link.atlasWorldId !== newWorldId).length;
   }
+  /**
+   * A bulk job is pending: one running (queued, running, ready, applying), one stopped that can resume, or one saved with the
+   * world that is not followed yet (a reload). Its package applies under the world and the secrets setting it was asked with,
+   * so neither changes meanwhile. A job that is done, cancelled, expired or failed for good holds nothing.
+   */
+  function jobPending() {
+    const job = mem.job;
+    if (job && ((ACTIVE_JOB_STATES.has(job.state) && !job.error) || job.resumable === true)) return true;
+    return Boolean(worldId()) && String(setting(SETTINGS.liveJobId) ?? "").trim() !== "";
+  }
+
   async function chooseWorld(newWorldId) {
+    if (jobPending()) return { ok: false, status: SYNC_STATUS.JOB_ALREADY_RUNNING };
     await adapter.settings.set(SETTINGS.worldId, newWorldId);
     mem.site.clear(); mem.deleted.clear(); mem.fullLoaded = false; mem.pendingCursor = null; mem.rows = []; mem.counts = null; mem.fpCache.clear();
     mem.worldFacts = mem.worlds.get(newWorldId) ?? null;
     loadState(); emit();
+    return { ok: true, status: STATUS.OK };
   }
 
   /**
@@ -1020,7 +1035,7 @@ export function createSyncEngine({ adapter, api = AtlasApi, sleep = waitFor, now
     context, chooseWorld, worldChangeImpact,
     refresh, loadFullManifest, sync,
     firstImportSummary: () => firstImportSummary(),
-    startImport, follow, resume, cancelJob, setIncludeSecrets,
+    startImport, follow, resume, cancelJob, setIncludeSecrets, jobPending,
     applyAccess, closeIfGmSecret,
     markToSend, linkJournal, articleChoices, unlink, excludeArticle: id => setArticleExcluded(id, true), includeArticle: id => setArticleExcluded(id, false), setTypeExcluded,
     report, copyReport,
