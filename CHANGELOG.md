@@ -2,7 +2,7 @@
 
 All notable changes to the JDR Ninja module for Foundry VTT are listed here.
 
-## [0.8.1] - Unreleased
+## [0.8.1] - 2026-12-16
 
 ### Fixed
 
