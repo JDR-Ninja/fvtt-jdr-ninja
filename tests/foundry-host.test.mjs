@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, rm, rmdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -102,5 +102,5 @@ test("a killed run's root is swept by the next one: junction unlinked, never fol
   assert.deepEqual((await readdir(work)).sort(), ["jdr-foundry-live", "program"]);
   assert.deepEqual(await readdir(program), ["kept.txt"]);
   // The live root holds a junction: it goes first, so that the cleanup above never walks through it.
-  await rmdir(join(work, "jdr-foundry-live/App"));
+  await unlink(join(work, "jdr-foundry-live/App"));
 });

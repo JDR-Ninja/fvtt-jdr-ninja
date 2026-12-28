@@ -16,8 +16,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { closeSync, existsSync, openSync, rmdirSync, rmSync } from "node:fs";
-import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, rmdir, symlink, writeFile } from "node:fs/promises";
+import { closeSync, existsSync, openSync, rmSync, unlinkSync } from "node:fs";
+import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -177,7 +177,7 @@ export async function sweepStaleRoots(work) {
     const root = join(work, name), owner = Number(await readFile(join(root, OWNER), "utf8").catch(() => ""));
     if (!owner || alive(owner)) continue;
     const link = join(root, "App");
-    if (await exists(link) && (await lstat(link)).isSymbolicLink()) await rmdir(link);
+    if (await exists(link) && (await lstat(link)).isSymbolicLink()) await unlink(link);
     await rm(join(root, "Config/license.json"), { force: true });
     await assertNoLinks(root);
     await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
@@ -205,7 +205,7 @@ export async function createFoundryHost({ worldId, title = worldId, system = "dn
   const onExit = () => {
     server?.kill();
     if (!root) return;
-    for (const action of [() => rmdirSync(link()), () => rmSync(licence(), { force: true })]) { try { action(); } catch { /* already gone */ } }
+    for (const action of [() => unlinkSync(link()), () => rmSync(licence(), { force: true })]) { try { action(); } catch { /* already gone */ } }
   };
   const onSignal = signal => {
     console.error(`${signal}: stopping Foundry and removing its data root`);
@@ -234,8 +234,8 @@ export async function createFoundryHost({ worldId, title = worldId, system = "dn
       });
       if (root) {
         if (keepLog && existsSync(join(root, "foundry.log"))) await step("keep the server log", () => copyFile(join(root, "foundry.log"), keepLog));
-        // rmdir removes the junction itself and leaves what it points to.
-        await step("unlink the program junction", async () => { if (await exists(link())) { assert((await lstat(link())).isSymbolicLink()); await rmdir(link()); } });
+        // unlink removes the link itself, a junction or a symbolic link, and leaves what it points to.
+        await step("unlink the program junction", async () => { if (await exists(link())) { assert((await lstat(link())).isSymbolicLink()); await unlink(link()); } });
         await step("remove the licence copy", () => rm(licence(), { force: true }));
         await step("remove the data root", async () => {
           assert(resolve(root).startsWith(join(work, ROOT_PREFIX)), `${root} is not a root of this tool`);
