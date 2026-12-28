@@ -259,9 +259,10 @@ function foundryStubs({ failCreate = false } = {}) {
   const Scene = { async create(data) {
     if (failCreate) throw new Error("rejected");
     log.created.push(data);
-    const regions = new Map(data.regions.map(region => [region._id, { id: region._id, documentName: "Region",
+    const scene = { id: data._id, name: data.name };
+    scene.regions = new Map(data.regions.map(region => [region._id, { id: region._id, documentName: "Region", parent: scene,
       behaviors: new Map(region.behaviors.map(b => [b._id, { id: b._id, system: { destinations: new Set(b.system.destinations ?? []) } }])) }]));
-    return { id: data._id, name: data.name, regions };
+    return scene;
   } };
   foundry.applications.apps = { FilePicker: { implementation: files } };
   foundry.grid = { SquareGrid };
@@ -274,7 +275,7 @@ test("the window imports through the module's own Foundry services and shows the
   const log = foundryStubs();
   foundry.utils.fromUuidSync = (uuid, { relative }) => {
     const scene = log.created.at(-1), id = uuid.slice(2);
-    return scene.regions.some(region => region._id === id) ? { id, documentName: "Region" } : null;
+    return scene.regions.some(region => region._id === id) ? { id, documentName: "Region", parent: { id: scene._id } } : null;
   };
   const panel = await loaded({ _folder: "jdr-ninja/cartes/essai" }); panel.rendered = true;
   const seen = [];

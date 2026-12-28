@@ -1,13 +1,19 @@
 import { MapError } from "./errors.js";
+import { summarizeV2, validateDescriptionV2 } from "./description-v2.js";
 
 /**
- * The map description a JDR Ninja ZIP carries (`carte.json`, version 1) and its validation. Pure: no Foundry globals.
+ * The map description a JDR Ninja ZIP carries (`carte.json`) and its validation. Pure: no Foundry globals. This file
+ * holds version 1 and dispatches version 2 to description-v2.js, which shares nothing of version 1's defaults.
+ *
+ * A level's `walls` run along cell sides. Its optional `drawnWalls` is the whole list again as the floor image draws
+ * it, in fractions of a cell and any direction, and takes the place of `walls` when present.
  *
  * Coordinates are grid cells, the origin at the grid's top-left corner, X east and Y south, the padding cells not
  * included. A cell set is a list of row spans: `[{ y: 4, spans: [{ x: 0, length: 11 }] }]`.
  */
 export const MAP_FORMAT = "jdr-ninja-map";
 export const MAP_VERSION = 1;
+export const MAP_VERSION_2 = 2;
 export const DESCRIPTION_FILE = "carte.json";
 export const WALL_TYPES = Object.freeze(["wall", "door", "secretDoor", "window", "railing"]);
 export const AREA_TYPES = Object.freeze(["water", "ice", "squeeze", "lava", "pit"]);
@@ -52,12 +58,16 @@ function rowSpans(map, path, bounds) {
   }
 }
 
+/** The walls to create for a level. */
+export const levelWalls = level => level.drawnWalls ?? level.walls ?? [];
+
 /**
  * Checks a decoded `carte.json`. Throws a MapError: `unsupportedFormat` or `unsupportedVersion` for a file that is not
- * a version 1 map, `badDescription` (with the offending path as `detail`) for anything malformed.
+ * a version 1 or 2 map, `badDescription` (with the offending path as `detail`) for anything malformed.
  */
 export function validateDescription(carte) {
   if (!isObject(carte) || carte.format !== MAP_FORMAT) throw new MapError("unsupportedFormat");
+  if (carte.version === MAP_VERSION_2) return validateDescriptionV2(carte);
   if (carte.version !== MAP_VERSION) throw new MapError("unsupportedVersion", { version: String(carte.version).slice(0, 20) });
   if (carte.name !== undefined && !isText(carte.name)) bad("name");
 
@@ -70,7 +80,8 @@ export function validateDescription(carte) {
   if (!isNumber(scale.metresPerCell) || scale.metresPerCell <= 0) bad("scale.metresPerCell");
   const pad = grid.paddingCells;
   const bounds = { minX: -pad, maxX: grid.columns + pad, minY: -pad, maxY: grid.rows + pad };
-  const point = (x, y) => isInt(x) && isInt(y) && x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY;
+  const position = (x, y) => isNumber(x) && isNumber(y) && x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY;
+  const point = (x, y) => isInt(x) && isInt(y) && position(x, y);
 
   const levels = list(carte.levels, "levels");
   if (!levels.length || levels.length > LIMITS.levels) bad("levels");
@@ -99,6 +110,13 @@ export function validateDescription(carte) {
         && wall.x1 <= wall.x2 && wall.y1 <= wall.y2 && ((wall.x1 === wall.x2) !== (wall.y1 === wall.y2));
       if (!valid) bad(`${at}.walls[${j}]`);
     }
+    if (level.drawnWalls !== undefined) {
+      for (const [j, wall] of list(level.drawnWalls, `${at}.drawnWalls`).entries()) {
+        const valid = isObject(wall) && WALL_TYPES.includes(wall.type) && position(wall.x1, wall.y1) && position(wall.x2, wall.y2)
+          && (wall.x1 !== wall.x2 || wall.y1 !== wall.y2);
+        if (!valid) bad(`${at}.drawnWalls[${j}]`);
+      }
+    }
     for (const [j, area] of list(level.areas ?? [], `${at}.areas`).entries()) {
       if (!isObject(area) || !AREA_TYPES.includes(area.type)) bad(`${at}.areas[${j}].type`);
       rowSpans(area.cells, `${at}.areas[${j}].cells`, bounds);
@@ -120,12 +138,13 @@ export function validateDescription(carte) {
 
 /** Counts the window shows before the import: levels, walls (doors included), links, difficult ground and drops. */
 export function summarize(carte) {
+  if (carte.version === MAP_VERSION_2) return summarizeV2(carte);
   const levels = carte.levels ?? [];
   const areas = levels.flatMap(level => level.areas ?? []);
   return {
     name: typeof carte.name === "string" ? carte.name.trim() : "",
     levels: levels.length,
-    walls: levels.reduce((total, level) => total + (level.walls?.length ?? 0), 0),
+    walls: levels.reduce((total, level) => total + levelWalls(level).length, 0),
     links: (carte.links ?? []).length,
     areas: areas.filter(area => ["water", "ice", "squeeze"].includes(area.type)).length,
     drops: (carte.drops ?? []).length,

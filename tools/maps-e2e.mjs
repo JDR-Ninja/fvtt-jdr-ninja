@@ -1,186 +1,113 @@
-// Native acceptance of the map import on the shared Foundry V14 instance: imports a real exported map ZIP through the
-// window, checks the Scene it makes (levels, walls, doors, regions, water's movement cost, images) and moves a
+// Native acceptance of the map import on a disposable Foundry V14: imports a real exported map ZIP through the window,
+// checks the Scene it makes (levels, walls, windows, doors, regions, water's movement cost, images) and moves a
 // player-owned token into a link's Region (the level change prompt) and into a drop's Region (the fall: new level, the
-// floor's base elevation). Same lifecycle as creatures-e2e.mjs: it refuses to run when Foundry is already running,
-// makes a disposable `zz-` world, links the module, and cleans up (world, link, uploaded images, and the Foundry it
-// started, whatever became of its world) even when a check fails. The report is dist/maps-acceptance/<run id>/report.json.
+// floor's base elevation). Nothing to prepare: tools/foundry-host.mjs builds a data root of its own, starts a server on
+// it, and stops and removes both afterwards, even when a check fails or on Ctrl+C. The local Foundry install is only
+// read. The report is dist/maps-acceptance/<run id>/report.json, beside the screenshots and the server's log.
 //
 //   node tools/maps-e2e.mjs --zip=<path to an exported map ZIP> [--canvas]
 //
-// The run links a bundled copy of the working tree, not the sources: the sources name the zip library as a package,
-// which the browser cannot resolve, and the release build bundles it. `--canvas` draws the canvas (WebGL, software
+// MAPS_E2E_ONLY, a regular expression, keeps only the version 2 cases whose name it matches, after the first import.
+// A version 2 ZIP runs the checks of maps-e2e-v2.mjs after the window's (scene, reimport, doors, travel, repair and,
+// with --canvas, the lights from the player's seat).
+//
+// FOUNDRY_HOME (the install, found by the host when unset), FOUNDRY_PORT (default 30123, refused when busy) and FOUNDRY_WORK (the
+// temporary folder by default) change where it runs. The module under test is a bundled copy of the working tree, not
+// the sources: the sources name the zip library as a package, which the browser cannot resolve, and the release build
+// bundles it. `--canvas` draws the canvas (WebGL, software
 // rendered); without it the run uses Foundry's no-canvas mode, as the other acceptance tools do.
 import assert from "node:assert/strict";
-import { createConnection } from "node:net";
-import { execFile } from "node:child_process";
-import { promisify, parseArgs } from "node:util";
-import { readFile, writeFile, mkdir, realpath, lstat, rm, rmdir, readdir, cp } from "node:fs/promises";
-import { resolve, join, dirname, relative, isAbsolute } from "node:path";
+import { parseArgs } from "node:util";
+import { createHash } from "node:crypto";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { resolve, join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
 import { chromium } from "playwright";
 import { readMapArchive } from "../scripts/maps/zip.js";
-import { summarize } from "../scripts/maps/description.js";
+import { summarize, levelWalls } from "../scripts/maps/description.js";
 import { uploadName } from "../scripts/maps/import.js";
 import { paddingShift, cellRectangles, cellsToMap } from "../scripts/maps/translate.js";
+import { LOAD_TIMEOUT, browserSignals, createFoundryHost, joinWorld } from "./foundry-host.mjs";
+import { checkMapV2 } from "./maps-e2e-v2.mjs";
+import { calm, inPage, moveError, startMove, trackDraws, viewLevel } from "./maps-e2e-page.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values: args } = parseArgs({ options: { zip: { type: "string" }, canvas: { type: "boolean", default: false } } });
 assert(args.zip, "Usage: node tools/maps-e2e.mjs --zip=<path to an exported map ZIP> [--canvas]");
 const zipPath = resolve(args.zip);
-const home = resolve(process.env.FOUNDRY_HOME ?? "C:/github/FoundryWorkshop/FoundryVTT-Portable-14.365");
-const tool = resolve("C:/github/FoundryWorkshop/tools/foundry.mjs");
-const port = Number(process.env.FOUNDRY_PORT ?? 30000);
-assert(Number.isInteger(port) && port > 0 && port <= 65535);
-const origin = `http://localhost:${port}`;
-const env = { ...process.env, FOUNDRY_HOME: home, FOUNDRY_HOST: "localhost", FOUNDRY_PORT: String(port) };
-const execute = promisify(execFile);
-const manage = commandArgs => execute(process.execPath, [tool, ...commandArgs], { env, windowsHide: true, timeout: 60000, maxBuffer: 1048576 });
-const exists = async path => { try { await lstat(path); return true; } catch (error) { if (error.code === "ENOENT") return false; throw error; } };
-const busy = () => new Promise(resolveBusy => {
-  const socket = createConnection({ host: "127.0.0.1", port });
-  const finish = value => { socket.destroy(); resolveBusy(value); };
-  socket.setTimeout(1500, () => finish(true)); socket.once("connect", () => finish(true));
-  socket.once("error", error => finish(error.code !== "ECONNREFUSED"));
-});
 const runId = String(Date.now());
 const worldId = `zz-jdr-maps-${runId}`;
-const uploadFolderName = `zz-e2e-${runId}`, uploadFolder = `jdr-ninja/cartes/${uploadFolderName}`;
-const worldPath = join(home, "Data/worlds", worldId), modulePath = join(home, "Data/modules/jdr-ninja");
-const dataPath = join(home, "Data"), uploadsParent = join(dataPath, "jdr-ninja"), uploadsPath = join(dataPath, uploadFolder);
-const reportDir = join(root, "dist/maps-acceptance", runId), reportPath = join(reportDir, "report.json"), stagePath = join(reportDir, "module");
+const uploadFolder = `jdr-ninja/cartes/zz-e2e-${runId}`;
+const reportDir = join(root, "dist/maps-acceptance", runId), reportPath = join(reportDir, "report.json");
 const report = { runId, worldId, zip: zipPath, canvas: args.canvas, startedAtUtc: new Date().toISOString(), cases: [], cleanup: [],
   coverage: { foundry: "real", module: "bundled working tree", api: "none (a local file)" } };
-// `startAttempted` is set only right after the port was seen free and right before `start`: it means this run started the
-// Foundry that is listening, which is the only one it may stop.
-let browser, page, player, playerAccount, worldOwned = false, linkOwned = false, startAttempted = false, uploadsExisted = {};
-async function status() { return (await fetch(`${origin}/api/status`, { signal: AbortSignal.timeout(3000) })).json(); }
-/** Throws when `path` or anything under it is a link: cleanup never follows one out of its folder. */
-async function assertNoLinks(path) {
-  const stat = await lstat(path); assert(!stat.isSymbolicLink(), `${path} is a link`);
-  if (stat.isDirectory()) for (const file of await readdir(path)) await assertNoLinks(join(path, file));
-}
-async function removeWorld() {
-  assert(!await busy(), "Foundry must be stopped before cleanup");
-  const parent = await realpath(join(home, "Data/worlds")), target = resolve(parent, worldId), suffix = relative(parent, target);
-  assert(suffix && !suffix.startsWith("..") && !isAbsolute(suffix) && /^zz-jdr-maps-\d+$/.test(worldId));
-  assert.equal(resolve(worldPath).toLowerCase(), target.toLowerCase());
-  await assertNoLinks(target); assert.equal((await realpath(target)).toLowerCase(), target.toLowerCase());
-  assert.equal(JSON.parse(await readFile(join(target, "world.json"), "utf8")).id, worldId);
-  await rm(target, { recursive: true, maxRetries: 8, retryDelay: 250 });
-}
-/** The images the run uploaded, and the folders it had to create for them when they did not exist before. */
-async function removeUploads() {
-  assert(!await busy(), "Foundry must be stopped before cleanup");
-  assert(/^zz-e2e-\d+$/.test(uploadFolderName));
-  if (await exists(uploadsPath)) {
-    const data = await realpath(dataPath), target = resolve(data, uploadFolder), suffix = relative(data, target);
-    assert(suffix && !suffix.startsWith("..") && !isAbsolute(suffix) && suffix.replaceAll("\\", "/") === uploadFolder);
-    await assertNoLinks(target); assert.equal((await realpath(target)).toLowerCase(), target.toLowerCase());
-    await rm(target, { recursive: true, maxRetries: 8, retryDelay: 250 });
-  }
-  // A folder this run made is removed once empty; one that was already there is left alone (rmdir refuses a full one).
-  if (!uploadsExisted.cartes && await exists(join(uploadsParent, "cartes"))) await rmdir(join(uploadsParent, "cartes"));
-  if (!uploadsExisted.parent && await exists(uploadsParent)) await rmdir(uploadsParent);
-}
-/** A bundled copy of the working tree: the module's scripts as the release build makes them, and its assets as they are. */
-async function stageModule() {
-  await mkdir(join(stagePath, "scripts"), { recursive: true });
-  await build({ entryPoints: [join(root, "scripts/main.js")], outfile: join(stagePath, "scripts/main.js"), bundle: true,
-    minify: false, format: "esm", platform: "browser", target: "es2022", legalComments: "none" });
-  for (const asset of ["module.json", "styles", "templates", "lang"]) await cp(join(root, asset), join(stagePath, asset), { recursive: true });
-}
-async function removeStage() {
-  const target = resolve(stagePath), parent = resolve(reportDir);
-  assert.equal(dirname(target), parent); assert.equal(target.slice(parent.length + 1), "module");
-  await assertNoLinks(target); await rm(target, { recursive: true, maxRetries: 8, retryDelay: 250 });
-}
+let host, origin, browser, page, player, playerAccount;
 async function check(name, action) {
   console.log(`Checking ${name}`);
   const row = { name }; report.cases.push(row);
   try { const outcome = await action(); row.status = outcome === "skipped" ? "skipped" : "passed"; } catch (error) { row.status = "failed"; throw error; }
 }
 const close = (a, b) => Math.abs(a - b) < 1e-6;
-// Foundry 14.369 replaced the join form's `username` text field with a `userId` select; both are handled.
-const submitJoin = async (seat, name) => {
-  await seat.locator('#join-game-form [name="username"], #join-game-form [name="userId"]').first().waitFor();
-  await seat.evaluate(user => {
-    const form = document.getElementById("join-game-form"), { username, userId, password } = form.elements;
-    if (userId) {
-      const option = [...userId.options].find(entry => entry.textContent.trim() === user);
-      if (!option) throw new Error(`No user named ${user} on the join form`);
-      userId.value = option.value;
-    } else username.value = user;
-    password.value = "";
-    form.querySelector('button[type="submit"]').click();
-  }, name);
-};
 const joinAs = async (context, name) => {
   const seat = await context.newPage(); seat.setDefaultTimeout(30000);
-  await seat.goto(`${origin}/join`);
-  await submitJoin(seat, name);
-  await seat.waitForFunction(() => globalThis.game?.ready === true, null, { timeout: 60000 });
+  await joinWorld(seat, origin, name);
   return seat;
 };
 const newContext = () => browser.newContext({ viewport: { width: 1440, height: 1000 } }).then(async context => {
   await context.addInitScript(canvas => {
     localStorage.setItem("core.noCanvas", String(!canvas)); localStorage.setItem("core.performanceMode", "0"); localStorage.setItem("core.maxFPS", "10");
+    // Foundry's welcome tour can cover the page and block clicks: marking it done keeps it from starting.
+    localStorage.setItem("core.tourProgress", JSON.stringify({ core: { welcome: 999 } }));
   }, args.canvas);
   return context;
 });
 
 try {
   await mkdir(reportDir, { recursive: true });
-  assert(await exists(zipPath), `${zipPath} does not exist`);
   // What the ZIP holds, read the way the module reads it: every check below compares the Scene with this.
   const { carte } = await readMapArchive(new Uint8Array(await readFile(zipPath)));
   const counts = summarize(carte);
-  const wallsOf = type => carte.levels.reduce((total, level) => total + level.walls.filter(wall => wall.type === type).length, 0);
+  const wallsOf = type => carte.levels.reduce((total, level) => total + levelWalls(level).filter(wall => wall.type === type).length, 0);
   const costAreas = carte.levels.flatMap(level => level.areas ?? []).filter(area => ["water", "ice", "squeeze"].includes(area.type));
   const expected = { levels: carte.levels.length, walls: counts.walls, doors: wallsOf("door"), secretDoors: wallsOf("secretDoor"),
     windows: wallsOf("window"), railings: wallsOf("railing"), links: counts.links, areas: costAreas.length, drops: counts.drops };
   expected.regions = expected.links + expected.areas + 2 * expected.drops;
-  report.expected = expected;
+  const v2 = carte.version === 2;
+  report.expected = v2 ? counts : expected;
+  report.zipSha256 = createHash("sha256").update(await readFile(zipPath)).digest("hex");
 
-  assert(!await busy(), "Shared Foundry is busy; leave its owner untouched");
-  assert(!await exists(worldPath));
-  assert(!await exists(modulePath), "Data/modules/jdr-ninja already exists: unlink it first, this run links its own bundled copy");
-  uploadsExisted = { parent: await exists(uploadsParent), cartes: await exists(join(uploadsParent, "cartes")) };
-  const core = JSON.parse(await readFile(join(home, "app/resources/app/package.json"), "utf8"));
-  const system = JSON.parse(await readFile(join(home, "Data/systems/dnd5e/system.json"), "utf8"));
-  report.versions = { core: core.version, system: system.version };
-  assert.equal(core.version.split(".")[0], "14");
-  await stageModule();
-  await manage(["link", "--kind=module", `--source=${stagePath}`]); linkOwned = true;
-  await manage(["create", `--world=${worldId}`, "--system=dnd5e"]); worldOwned = true;
-  assert(!await busy(), "A Foundry started meanwhile; leave its owner untouched");
-  startAttempted = true; await manage(["start", `--world=${worldId}`, "--wait=45"]);
-  assert.equal((await status()).world, worldId);
-  browser = await chromium.launch({ headless: true, args: args.canvas ? ["--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--ignore-gpu-blocklist"] : [] });
+  host = await createFoundryHost({ worldId });
+  origin = host.origin;
+  report.versions = host.versions;
+  assert.equal(host.versions.core.split(".")[0], "14");
+  await host.installModule();
+  await host.start();
+  browser = await chromium.launch({ headless: true, ...browserSignals, args: args.canvas ? ["--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--ignore-gpu-blocklist"] : [] });
   const context = await newContext();
   page = await context.newPage(); page.setDefaultTimeout(30000);
   const runtimeErrors = [], consoleErrors = [];
   page.on("pageerror", error => runtimeErrors.push(error.message));
   page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text().slice(0, 500)); });
-  await page.goto(`${origin}/join`);
-  await submitJoin(page, "Gamemaster");
-  await page.waitForFunction(() => globalThis.game?.ready === true, null, { timeout: 60000 });
-  await page.evaluate(async () => { await game.settings.set("core", "moduleConfiguration", { "jdr-ninja": true }); });
+  await joinWorld(page, origin, "Gamemaster");
+  await inPage(page, async () => { await game.settings.set("core", "moduleConfiguration", { "jdr-ninja": true }); });
   await page.reload();
-  await page.waitForFunction(() => globalThis.game?.ready && game.modules.get("jdr-ninja")?.api?.openMapImport, null, { timeout: 60000 });
+  await page.waitForFunction(() => globalThis.game?.ready && game.modules.get("jdr-ninja")?.api?.openMapImport, null, { timeout: LOAD_TIMEOUT });
   report.system = await page.evaluate(() => ({ id: game.system.id, version: game.system.version, grid: game.system.grid }));
 
   const windowSelector = "#jdr-ninja-map-import";
   await check("the Scenes directory offers the import and the API opens the same single window", async () => {
     // A V14 sidebar starts collapsed in a fresh world: expand it so the directory (and the shortcut) is on screen.
-    await page.evaluate(async () => { ui.sidebar.expand(); ui.sidebar.changeTab("scenes", "primary"); await ui.scenes.render({ force: true }); });
+    await inPage(page, async () => { ui.sidebar.expand(); ui.sidebar.changeTab("scenes", "primary"); await ui.scenes.render({ force: true }); });
     const shortcut = page.locator(".jdr-ninja-map-open");
     await shortcut.first().waitFor();
     assert.equal(await shortcut.count(), 1);
-    assert.equal((await shortcut.innerText()).trim(), await page.evaluate(() => game.i18n.localize("JDRNINJA.maps.shortcut")));
+    // An icon button: its hint and accessible name are the title integration.js gives it.
+    const title = await page.evaluate(() => game.i18n.localize("JDRNINJA.maps.title"));
+    assert.equal(await shortcut.getAttribute("aria-label"), title);
+    assert.equal(await shortcut.getAttribute("data-tooltip"), title);
     await shortcut.click();
     await page.locator(windowSelector).waitFor();
-    await page.evaluate(() => game.modules.get("jdr-ninja").api.openMapImport());
+    await inPage(page, async () => { await game.modules.get("jdr-ninja").api.openMapImport(); });
     assert.equal(await page.locator(windowSelector).count(), 1);
     assert.equal(await page.locator('[data-action="import"]').isDisabled(), true, "nothing to import before a file is chosen");
     await page.locator(windowSelector).screenshot({ path: join(reportDir, "empty.png") });
@@ -190,9 +117,13 @@ try {
   await check("the ZIP is read when chosen: its counts are shown, a bad folder blocks the import", async () => {
     await panel.locator('input[name="archive"]').setInputFiles(zipPath);
     await panel.locator('input[name="folder"]').waitFor();
-    const shown = await panel.locator(".jn-maps-counts dd").allInnerTexts();
-    assert.deepEqual(shown.map(Number), [counts.levels, counts.walls, counts.links, counts.areas, counts.drops]);
-    if (counts.name) assert.equal((await panel.locator("#jn-maps-name").innerText()).trim(), counts.name);
+    // One row per count, as panel.js builds them; the folder's row is the one with a label element.
+    const shown = await panel.locator(".jn-maps-kv:not(:has(label))").evaluateAll(rows => rows.map(row => [...row.children].map(cell => cell.textContent.trim())));
+    const keys = v2 ? ["levels", "walls", "lights", "transitions", "areas"] : ["levels", "walls", "links", "areas", "drops"];
+    const labels = await page.evaluate(keys => keys.map(key => game.i18n.localize(`JDRNINJA.maps.summary.${key}`)), keys);
+    const values = keys.map(key => counts[key]);
+    assert.deepEqual(shown, labels.map((label, index) => [label, String(values[index])]));
+    assert.equal((await panel.locator("#jn-maps-name").innerText()).trim(), counts.name || basename(zipPath));
     const folder = panel.locator('input[name="folder"]');
     assert.match(await folder.inputValue(), /^jdr-ninja\/cartes\/[a-z0-9-]+-\d{8}-\d{6}$/);
     await folder.fill("../outside");
@@ -205,12 +136,12 @@ try {
   });
 
   let sceneId;
-  await check("importing creates one Scene with one Level per floor, its walls, its regions and its images", async () => {
+  if (!v2) await check("importing creates one Scene with one Level per floor, its walls, its regions and its images", async () => {
     await panel.locator('[data-action="import"]').click();
-    await panel.locator('[data-action="view"]').waitFor({ timeout: 300000 });
+    await panel.locator('[data-action="view"], .notice-error').first().waitFor({ timeout: 300000 });
     assert.equal(await panel.locator(".notice-error").count(), 0, "no failure shown");
     sceneId = await page.evaluate(() => foundry.applications.instances.get("jdr-ninja-map-import")._result.sceneId);
-    const evidence = await page.evaluate(async id => {
+    const evidence = await inPage(page, async id => {
       const scene = game.scenes.get(id);
       const behaviors = scene.regions.contents.flatMap(region => region.behaviors.contents.map(behavior => ({ region, behavior })));
       const teleports = behaviors.filter(({ behavior }) => behavior.type === "teleportToken").map(({ region, behavior }) => {
@@ -231,7 +162,7 @@ try {
         initialLevel: scene.initialLevel?.id,
         levels: scene.levels.contents.map(level => ({ id: level.id, name: level.name, sort: level.sort, bottom: level.elevation.bottom, top: level.elevation.top,
           src: level.background.src, fit: level.textures.fit, sees: [...level.visibility.levels] })),
-        walls: scene.walls.contents.map(wall => ({ c: [...wall.c], levels: [...wall._source.levels], door: wall.door, ds: wall.ds, move: wall.move, sight: wall.sight, light: wall.light, sound: wall.sound })),
+        walls: scene.walls.contents.map(wall => ({ c: [...wall.c], levels: [...wall._source.levels], door: wall.door, ds: wall.ds, move: wall.move, sight: wall.sight, light: wall.light, sound: wall.sound, threshold: { light: wall.threshold?.light, sight: wall.threshold?.sight, attenuation: wall.threshold?.attenuation } })),
         regions: scene.regions.contents.map(region => ({ name: region.name, levels: [...region._source.levels], bottom: region.elevation.bottom, top: region.elevation.top,
           shapes: region.shapes.length, rectangles: region.shapes.filter(shape => shape.type === "rectangle").map(shape => [shape.x, shape.y, shape.width, shape.height]),
           behaviors: region.behaviors.contents.map(behavior => ({ type: behavior.type,
@@ -270,25 +201,34 @@ try {
     const first = carte.levels.find(level => level.order === 0) ?? carte.levels[0];
     assert.equal(evidence.initialLevel, evidence.levels.find(level => level.sort === first.order).id, "the first floor is shown first");
     // Walls: counts per kind, and the first wall of the first level at the position the formula gives.
-    const kind = wall => wall.door === 1 ? "door" : wall.door === 2 ? "secretDoor" : wall.sight === 0 && wall.sound === 20 ? "window" : wall.sight === 0 ? "railing" : "wall";
+    const kind = wall => wall.door === 1 ? "door" : wall.door === 2 ? "secretDoor" : wall.sight === 30 ? "window" : wall.sight === 0 ? "railing" : "wall";
     const byKind = Object.groupBy(evidence.walls, kind);
     assert.equal(evidence.walls.length, expected.walls);
     assert.equal(byKind.door?.length ?? 0, expected.doors); assert.equal(byKind.secretDoor?.length ?? 0, expected.secretDoors);
     assert.equal(byKind.window?.length ?? 0, expected.windows); assert.equal(byKind.railing?.length ?? 0, expected.railings);
     assert(evidence.walls.every(wall => wall.ds === 0), "every door starts closed");
+    for (const window of byKind.window ?? []) {
+      assert.deepEqual([window.move, window.light, window.sound], [20, 30, 20], "a window is Foundry's proximity window");
+      assert.deepEqual(window.threshold, { light: 2 * evidence.distance, sight: 2 * evidence.distance, attenuation: true });
+    }
     // A description point (x, y) lands at the padding shift plus (x + padding cells) grid spaces.
     const pad = carte.grid.paddingCells;
-    const spot = (x, y) => [shift.x + (x + pad) * 100, shift.y + (y + pad) * 100];
+    const spot = (x, y) => [Math.round(shift.x + (x + pad) * 100), Math.round(shift.y + (y + pad) * 100)];
     const levelOf = source => evidence.levels.find(candidate => candidate.sort === source.order);
     const wallEnds = wall => [...spot(wall.x1, wall.y1), ...spot(wall.x2, wall.y2)].join();
     const wallFor = (source, wall) => evidence.walls.find(candidate => candidate.levels[0] === levelOf(source).id && candidate.c.join() === wallEnds(wall));
-    const sample = carte.levels.find(level => level.walls.length);
-    assert(wallFor(sample, sample.walls[0]), "a wall sits where the description puts it");
+    const sample = carte.levels.find(level => levelWalls(level).length);
+    assert(wallFor(sample, levelWalls(sample)[0]), "a wall sits where the description puts it");
+    // A wall the plan draws at an angle is at that angle in the Scene.
+    for (const level of carte.levels) {
+      const slanted = levelWalls(level).find(wall => wall.x1 !== wall.x2 && wall.y1 !== wall.y2);
+      if (slanted) assert(wallFor(level, slanted), "an angled wall sits where the description puts it");
+    }
     // The first door and the first secret door: at their place, of the type Foundry reads, closed, blocking like a wall until opened.
     for (const [type, doorType] of [["door", 1], ["secretDoor", 2]]) {
-      const holder = carte.levels.find(level => level.walls.some(candidate => candidate.type === type));
+      const holder = carte.levels.find(level => levelWalls(level).some(candidate => candidate.type === type));
       if (!holder) continue;
-      const door = wallFor(holder, holder.walls.find(candidate => candidate.type === type));
+      const door = wallFor(holder, levelWalls(holder).find(candidate => candidate.type === type));
       assert(door, `the first ${type} sits where the description puts it`);
       assert.equal(door.door, doorType, `a ${type} has the door type ${doorType}`); assert.equal(door.ds, 0, `a ${type} starts closed`);
       assert([door.move, door.sight, door.light, door.sound].every(value => value === 20), `a closed ${type} blocks movement, sight, light and sound`);
@@ -329,12 +269,12 @@ try {
     await panel.screenshot({ path: join(reportDir, "done.png") });
     if (args.canvas) {
       // With the canvas drawn: each level viewed with the walls layer on, to look at the walls over their background.
-      await panel.evaluate(element => foundry.applications.instances.get(element.id)?.close(), await panel.elementHandle());
+      await inPage(page, async id => { await foundry.applications.instances.get(id)?.close(); }, await panel.getAttribute("id"));
       for (const [index, level] of evidence.levels.entries()) {
-        await page.evaluate(async ({ id, level }) => {
-          const scene = game.scenes.get(id); await scene.view({ level });
+        await viewLevel(page, sceneId, level.id);
+        await inPage(page, async () => {
           await new Promise(done => setTimeout(done, 1500)); canvas.walls.activate(); canvas.animatePan({ duration: 0, scale: 0.35 });
-        }, { id: sceneId, level: level.id });
+        });
         await page.waitForTimeout(1500);
         await page.screenshot({ path: join(reportDir, `canvas-${index}.png`) });
       }
@@ -343,7 +283,7 @@ try {
 
   // One player seat for the steps below: a user and a character the player owns, and a second browser context joined as
   // that user. Created on first use; the browser closing at the end disconnects it.
-  const ensurePlayer = async () => playerAccount ??= await page.evaluate(async () => {
+  const ensurePlayer = async () => playerAccount ??= await inPage(page, async () => {
     const user = await foundry.documents.User.create({ name: "Map acceptance player", role: 1 });
     const actor = await Actor.create({ name: "Map acceptance hero", type: "character", ownership: { default: 0, [user.id]: 3 } });
     return { user: user.name, actorId: actor.id };
@@ -351,13 +291,14 @@ try {
   const seat = async () => {
     if (player) return player;
     const account = await ensurePlayer();
-    await page.evaluate(id => game.scenes.get(id).activate(), sceneId);
+    await inPage(page, async id => { await game.scenes.get(id).activate(); }, sceneId);
     player = await joinAs(await newContext(), account.user);
     player.on("pageerror", error => runtimeErrors.push(error.message));
+    if (args.canvas) await trackDraws(player);
     return player;
   };
   /** A player-owned token on the first region that has the behavior: on its level, at that level's base, one cell beside the region's first rectangle, on a cell no region covers. */
-  const placeToken = async behaviorType => page.evaluate(async ({ id, behaviorType, actorId }) => {
+  const placeToken = async behaviorType => inPage(page, async ({ id, behaviorType, actorId }) => {
     const scene = game.scenes.get(id);
     const region = scene.regions.find(candidate => candidate.behaviors.some(behavior => behavior.type === behaviorType));
     if (!region) return null;
@@ -372,7 +313,7 @@ try {
     return { regionId: region.id, tokenId: token.id, start, target: [rectangle.x, rectangle.y], elevation, fromId: from.id, levelIds: [...region._source.levels] };
   }, { id: sceneId, behaviorType, actorId: (await ensurePlayer()).actorId });
 
-  await check("a player-owned token that enters a link's Region is offered the level change, and takes it", async () => {
+  if (!v2) await check("a player-owned token that enters a link's Region is offered the level change, and takes it", async () => {
     const placed = await placeToken("changeLevel");
     if (!placed) { report.cases.at(-1).note = "the map has no link"; return "skipped"; }
     const setup = await page.evaluate(({ id, placed }) => {
@@ -384,11 +325,7 @@ try {
     setup.user = (await ensurePlayer()).user; report.cases.at(-1).native = setup;
     const seatPage = await seat();
     await seatPage.waitForFunction(({ id, tokenId }) => game.scenes.get(id)?.tokens.get(tokenId), { id: sceneId, tokenId: setup.tokenId });
-    await seatPage.evaluate(({ id, tokenId, target }) => {
-      const token = game.scenes.get(id).tokens.get(tokenId);
-      // The movement pauses at the prompt, so its promise is not awaited here.
-      globalThis.jdrMapMove = token.move({ x: target[0], y: target[1], action: "walk" }, { constrainOptions: { ignoreWalls: true, ignoreCost: true }, animate: false });
-    }, { id: sceneId, tokenId: setup.tokenId, target: setup.target });
+    await startMove(seatPage, { sceneId, tokenId: setup.tokenId, target: setup.target });
     const prompt = seatPage.locator('dialog[id^="dialog-"]');
     await prompt.waitFor({ state: "visible", timeout: 30000 });
     const text = await prompt.innerText();
@@ -406,9 +343,12 @@ try {
       { id: sceneId, tokenId: setup.tokenId });
     report.cases.at(-1).native.moved = moved;
     assert.equal(moved.elevation, destination.base, "the token stands at the destination's base elevation");
+    // The view that follows the crossing ends with this case.
+    if (args.canvas) await calm(seatPage, { sceneId, tokenId: setup.tokenId });
+    assert.equal(await moveError(seatPage), null, "the walk raised no error");
   });
 
-  await check("a player-owned token that walks into a drop falls to the level below, standing at that floor's base elevation", async () => {
+  if (!v2) await check("a player-owned token that walks into a drop falls to the level below, standing at that floor's base elevation", async () => {
     const placed = await placeToken("teleportToken");
     if (!placed) { report.cases.at(-1).note = "the map has no drop"; return "skipped"; }
     const setup = await page.evaluate(({ id, placed }) => {
@@ -426,10 +366,7 @@ try {
     const seatPage = await seat();
     await seatPage.waitForFunction(({ id, tokenId }) => game.scenes.get(id)?.tokens.get(tokenId), { id: sceneId, tokenId: setup.tokenId });
     // No prompt: the drop teleports at once. The movement is not awaited here, its end is the token's new level.
-    await seatPage.evaluate(({ id, tokenId, target }) => {
-      const token = game.scenes.get(id).tokens.get(tokenId);
-      globalThis.jdrDropMove = token.move({ x: target[0], y: target[1], action: "walk" }, { constrainOptions: { ignoreWalls: true, ignoreCost: true }, animate: false });
-    }, { id: sceneId, tokenId: setup.tokenId, target: setup.target });
+    await startMove(seatPage, { sceneId, tokenId: setup.tokenId, target: setup.target });
     await seatPage.waitForFunction(({ id, tokenId, level }) => game.scenes.get(id).tokens.get(tokenId)._source.level === level, { id: sceneId, tokenId: setup.tokenId, level: setup.toId },
       { timeout: 30000 });
     const landed = await seatPage.evaluate(({ id, tokenId, landingId }) => {
@@ -443,11 +380,22 @@ try {
     assert.equal(landed.elevation, setup.toBase, "the token stands at the base elevation of the level it fell to");
     assert.deepEqual(setup.landingBand, { bottom: setup.toBase, top: setup.toBase }, "the landing Region is flat at that base");
     assert.equal(landed.inLanding, true, "the token is inside the landing Region");
+    if (args.canvas) await calm(seatPage, { sceneId, tokenId: setup.tokenId });
+    assert.equal(await moveError(seatPage), null, "the walk raised no error");
   });
 
+  const failed = !v2 ? [] : await checkMapV2({ carte, check, assert, report, reportDir, page, panel, zipPath, uploadFolder, canvas: args.canvas,
+    ensurePlayer, joinSeat: async () => {
+      const seatPage = await joinAs(await newContext(), (await ensurePlayer()).user);
+      seatPage.on("pageerror", error => runtimeErrors.push(error.message));
+      return seatPage;
+    } });
+
+  report.consoleErrors = consoleErrors;
+  assert.deepEqual(failed, [], "failed cases");
   assert.deepEqual(runtimeErrors, []);
   const rejected = consoleErrors.filter(text => /Failed to initialize|validation error|DataModelValidationError/i.test(text));
-  report.consoleErrors = consoleErrors; assert.deepEqual(rejected, [], "Foundry rejected no document");
+  assert.deepEqual(rejected, [], "Foundry rejected no document");
   report.status = "passed";
 } catch (error) {
   report.status = "failed"; report.failure = String(error.message).slice(0, 2000); console.error(report.failure); process.exitCode = 1;
@@ -457,17 +405,23 @@ try {
   const cleanup = async (name, action) => { try { await action(); report.cleanup.push({ name, status: "passed" }); }
     catch (error) { report.cleanup.push({ name, status: "failed", reason: String(error.message) }); report.status = "failed"; process.exitCode = 1; } };
   if (browser) await cleanup("close browser", () => browser.close());
-  // This run started the Foundry that listens (the port was free just before `start`), so it stops it even when its world
-  // never loaded; it never stops one it did not start. Only a different world in it means the server changed hands.
-  if (startAttempted) await cleanup("stop owned Foundry", async () => { if (await busy()) {
-    const current = await status().catch(() => null);
-    assert(!current?.world || current.world === worldId, "Shared server ownership changed"); await manage(["stop", "--wait=20"]);
-  } assert(!await busy()); });
-  if (worldOwned) await cleanup("remove owned disposable world", removeWorld);
-  if (startAttempted) await cleanup("remove the uploaded images", removeUploads);
-  if (linkOwned) await cleanup("unlink owned junction", async () => { assert(!await busy());
-    assert.equal((await realpath(modulePath)).toLowerCase(), (await realpath(stagePath)).toLowerCase()); await manage(["unlink", "--kind=module", "--id=jdr-ninja"]); });
-  if (await exists(stagePath)) await cleanup("remove the bundled copy", async () => { assert(!await exists(modulePath)); await removeStage(); });
+  if (host) {
+    const steps = await host.close({ keepLog: join(reportDir, "foundry.log") });
+    report.cleanup.push(...steps);
+    if (steps.some(step => step.status === "failed")) { report.status = "failed"; process.exitCode = 1; }
+    // Version 2: the server logged the refusals the door case asks for, and no other error.
+    if (report.expectedServerErrors) await cleanup("the server log holds only the expected errors", async () => {
+      const log = (await readFile(join(reportDir, "foundry.log"), "utf8")).replace(/\u001b\[[0-9;]*m/g, "");
+      const logged = [...log.matchAll(/^FoundryVTT \|[^|\n]*\| \[error\] (.*?)\r?$/gm)].map(match => match[1]);
+      // Each expected line once; a player's refused changes (toleratedServerErrors) may or may not be logged.
+      for (const line of report.expectedServerErrors) {
+        const at = logged.indexOf(line);
+        assert(at >= 0, `not logged: ${line}`);
+        logged.splice(at, 1);
+      }
+      assert.deepEqual(logged.filter(line => !report.toleratedServerErrors?.some(known => known.includes(line))), []);
+    });
+  }
   report.finishedAtUtc = new Date().toISOString();
   await mkdir(reportDir, { recursive: true }); await writeFile(reportPath, JSON.stringify(report, null, 2) + "\n");
   console.log(`Report: ${reportPath} (${report.status})`);

@@ -1,11 +1,12 @@
 /**
  * Every reason the map import reports. Each code has a message at `JDRNINJA.maps.error.<code>`; the `details` of a
- * MapError fill its placeholders (`{file}`, `{level}`, `{detail}`, `{name}`, `{folder}`, `{version}`).
+ * MapError fill its placeholders (`{file}`, `{level}`, `{detail}`, `{name}`, `{folder}`, `{version}`, `{problems}`).
  */
 export const MAP_ERROR_CODES = Object.freeze([
   "notGM", "noUpload", "noBrowse", "busy", "noFile", "notZip", "tooLarge", "tooManyEntries", "unsafeName",
-  "missingDescription", "badDescription", "unsupportedFormat", "unsupportedVersion", "missingImage", "badImage",
-  "invalidFolder", "folderFailed", "folderUnreadable", "uploadFailed", "sceneFailed", "unknown",
+  "missingDescription", "badDescription", "unsupportedFormat", "unsupportedVersion", "missingImage", "badImage", "imageSize",
+  "invalidFolder", "folderFailed", "folderUnreadable", "uploadFailed", "sceneFailed", "sceneIncomplete",
+  "sceneIncompleteKept", "unknown",
 ]);
 
 export class MapError extends Error {

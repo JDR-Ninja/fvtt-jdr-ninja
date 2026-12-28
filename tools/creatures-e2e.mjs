@@ -1,55 +1,36 @@
+// Native acceptance of the creature generators on a disposable Foundry V14 (tools/foundry-host.mjs: nothing to prepare,
+// the local install is only read), with the JDR Ninja API answered by a fixture server on this machine.
+//
+//   npm run test:creatures-native
+//
+// FOUNDRY_HOME, FOUNDRY_PORT and FOUNDRY_WORK as the host reads them; FOUNDRY_SYSTEM_SOURCE runs another copy of dnd5e
+// than the install's; JDR_CREATURE_MODULE_SOURCE another module folder than this working tree. The report is
+// dist/creature-acceptance/<run id>/report.json.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { createConnection } from "node:net";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { readFile, writeFile, mkdir, realpath, lstat, rm, readdir } from "node:fs/promises";
-import { resolve, join, dirname, relative, isAbsolute } from "node:path";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { capabilityFixture, catalogFixture, resultFixture } from "../tests/creatures-fixture.mjs";
 import { uuid7 } from "../scripts/variables/schema.js";
+import { MODULE_RANGE } from "../scripts/creatures/contract.js";
+import { LOAD_TIMEOUT, browserSignals, createFoundryHost, joinWorld } from "./foundry-host.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const home = resolve(process.env.FOUNDRY_HOME ?? "C:/github/FoundryWorkshop/FoundryVTT-Portable-14.365");
-const tool = resolve("C:/github/FoundryWorkshop/tools/foundry.mjs");
 const source = resolve(process.env.JDR_CREATURE_MODULE_SOURCE ?? root);
-const port = Number(process.env.FOUNDRY_PORT ?? 30000);
-assert(Number.isInteger(port) && port > 0 && port <= 65535);
-const origin = `http://localhost:${port}`;
-const env = { ...process.env, FOUNDRY_HOME: home, FOUNDRY_HOST: "localhost", FOUNDRY_PORT: String(port) };
-const execute = promisify(execFile);
-const manage = args => execute(process.execPath, [tool, ...args], { env, windowsHide: true, timeout: 60000, maxBuffer: 1048576 });
-const exists = async path => { try { await lstat(path); return true; } catch (error) { if (error.code === "ENOENT") return false; throw error; } };
-const busy = () => new Promise(resolveBusy => {
-  const socket = createConnection({ host: "127.0.0.1", port });
-  const finish = value => { socket.destroy(); resolveBusy(value); };
-  socket.setTimeout(1500, () => finish(true)); socket.once("connect", () => finish(true));
-  socket.once("error", error => finish(error.code !== "ECONNREFUSED"));
-});
 const runId = String(Date.now());
 const worldId = `zz-jdr-creatures-${runId}`;
-const worldPath = join(home, "Data/worlds", worldId), modulePath = join(home, "Data/modules/jdr-ninja");
 const reportPath = join(root, "dist/creature-acceptance", runId, "report.json");
 const report = { runId, worldId, startedAtUtc: new Date().toISOString(), cases: [], cleanup: [],
   coverage: { foundry: "real", api: "contract fixture server", backendAuthorization: "not run", backendRateLimiter: "not run" } };
 const mock = { mode: "available", calls: [], pending: null };
-let browser, page, worldOwned = false, linkOwned = false, startAttempted = false, server;
-async function status() { return (await fetch(`${origin}/api/status`, { signal: AbortSignal.timeout(3000) })).json(); }
-async function removeWorld() {
-  assert(!await busy(), "Foundry must be stopped before cleanup");
-  const parent = await realpath(join(home, "Data/worlds")), target = resolve(parent, worldId), suffix = relative(parent, target);
-  assert(suffix && !suffix.startsWith("..") && !isAbsolute(suffix) && /^zz-jdr-creatures-\d+$/.test(worldId));
-  assert.equal(resolve(worldPath).toLowerCase(), target.toLowerCase());
-  const checkLinks = async path => { const stat = await lstat(path); assert(!stat.isSymbolicLink());
-    if (stat.isDirectory()) for (const file of await readdir(path)) await checkLinks(join(path, file)); };
-  await checkLinks(target); assert.equal((await realpath(target)).toLowerCase(), target.toLowerCase());
-  assert.equal(JSON.parse(await readFile(join(target, "world.json"), "utf8")).id, worldId);
-  await rm(target, { recursive: true, maxRetries: 8, retryDelay: 250 });
-}
+let host, origin, browser, page, server;
+// The range today's site announces: without it the module keeps the single version of an older site.
+const targetRange = { systemVersionMin: MODULE_RANGE.min, systemVersionBelow: MODULE_RANGE.below };
 async function mockApi(request, response) {
   response.setHeader("Access-Control-Allow-Origin", "*");
-  response.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Jdr-Ninja-Client");
+  response.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Jdr-Ninja-Client, X-Jdr-Ninja-Client-Version");
   response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   response.setHeader("Access-Control-Expose-Headers", "Retry-After");
   response.setHeader("Content-Type", "application/json");
@@ -73,32 +54,18 @@ async function mockApi(request, response) {
   if (path === "/api/foundry/v1/overlay/diagnostics") { send({ ok: true, tokenKind: "foundry", account: "Fixture GM", entitled: false }); return; }
   if (request.headers["x-jdr-ninja-client"] !== "foundry-module") { error("invalidClientHeader", 403); return; }
   if (mock.mode === "apiUnavailable") { error("missing", 404); return; }
-  if (path.endsWith("/capabilities")) { send(capabilityFixture(mock.mode !== "ungranted", mock.mode !== "free")); return; }
+  if (path.endsWith("/capabilities")) { send({ ...capabilityFixture(mock.mode !== "free"), targetRange }); return; }
   const kind = path.includes("/npcs/") ? "npc" : "monster";
-  if (path.endsWith("/options")) { send(catalogFixture(kind)); return; }
+  if (path.endsWith("/options")) { send({ ...catalogFixture(kind), targetRange }); return; }
   if (!path.endsWith("/generate") || !body) { error("invalidRequest", 400); return; }
 
   if (mock.mode === "limited") { error("rateLimited", 429, 2); return; }
-  const result = resultFixture(body, kind); result.resultId = uuid7();
+  const result = { ...resultFixture(body, kind), targetRange }; result.resultId = uuid7();
   result.source.biography += '<script>globalThis.creatureUnsafe = true</script><p onclick="globalThis.creatureUnsafe=true">@Macro[unsafe] [[1d20]]</p>';
   if (mock.mode === "lost") { response.destroy(); return; }
   if (mock.mode === "pending") { mock.pending = () => send(result); return; }
   send(result);
 }
-// Foundry 14.369 replaced the join form's `username` text field with a `userId` select; both are handled.
-const submitJoin = async (seat, name) => {
-  await seat.locator('#join-game-form [name="username"], #join-game-form [name="userId"]').first().waitFor();
-  await seat.evaluate(user => {
-    const form = document.getElementById("join-game-form"), { username, userId, password } = form.elements;
-    if (userId) {
-      const option = [...userId.options].find(entry => entry.textContent.trim() === user);
-      if (!option) throw new Error(`No user named ${user} on the join form`);
-      userId.value = option.value;
-    } else username.value = user;
-    password.value = "";
-    form.querySelector('button[type="submit"]').click();
-  }, name);
-};
 async function check(name, action) {
   console.log(`Checking ${name}`);
   const row = { name }; report.cases.push(row);
@@ -106,43 +73,41 @@ async function check(name, action) {
 }
 try {
   await mkdir(dirname(reportPath), { recursive: true });
-  assert(!await busy(), "Shared Foundry is busy; leave its owner untouched");
-  assert(!await exists(worldPath));
-  const core = JSON.parse(await readFile(join(home, "app/resources/app/package.json"), "utf8"));
-  const system = JSON.parse(await readFile(join(home, "Data/systems/dnd5e/system.json"), "utf8"));
-  report.versions = { core: core.version, system: system.version };
-  assert.equal(core.version.split(".")[0], "14"); assert.equal(system.version, "5.3.3");
-  if (await exists(modulePath)) assert.equal((await realpath(modulePath)).toLowerCase(), (await realpath(source)).toLowerCase(), "Existing package link belongs to another source");
-  else { await manage(["link", "--kind=module", `--source=${source}`]); linkOwned = true; }
-  await manage(["create", `--world=${worldId}`, "--system=dnd5e"]); worldOwned = true;
-  startAttempted = true; await manage(["start", `--world=${worldId}`, "--wait=45"]);
-  assert.equal((await status()).world, worldId);
+  host = await createFoundryHost({ worldId, systemSource: process.env.FOUNDRY_SYSTEM_SOURCE });
+  origin = host.origin;
+  report.versions = host.versions;
+  const { core, system } = host.versions, order = (a, b) => a.localeCompare(b, "en", { numeric: true });
+  assert.equal(core.split(".")[0], "14");
+  assert(order(system, MODULE_RANGE.min) >= 0 && order(system, MODULE_RANGE.below) < 0, `dnd5e ${system} is outside the generators' range`);
+  await host.installModule(source);
+  await host.start();
   server = createServer((request, response) => { void mockApi(request, response).catch(() => { response.statusCode = 500; response.end('{}'); }); });
   await new Promise(resolveServer => server.listen(0, "localhost", resolveServer));
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, ...browserSignals });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  // The site's API is the fixture on this machine: nothing may leave for the network.
+  await context.route(/^https:\/\//, route => route.abort());
   await context.addInitScript(() => {
-    localStorage.setItem("core.noCanvas", "true"); localStorage.setItem("core.performanceMode", "0"); localStorage.setItem("core.maxFPS", "10");
+    localStorage.setItem("core.noCanvas", "true"); localStorage.setItem("core.performanceMode", "0"); localStorage.setItem("core.maxFPS", "10"); 
+    // Foundry's welcome tour pans a canvas that noCanvas never creates: marking it done keeps it from starting.
+    localStorage.setItem("core.tourProgress", JSON.stringify({ core: { welcome: 999 } }));
   });
   page = await context.newPage(); page.setDefaultTimeout(15000);
-  const runtimeErrors = []; page.on("pageerror", error => runtimeErrors.push(error.message));
-  await page.goto(`${origin}/join`);
-  await submitJoin(page, "Gamemaster");
-  await page.waitForFunction(() => globalThis.game?.ready === true, null, { timeout: 45000 });
+  const runtimeErrors = []; page.on("pageerror", error => runtimeErrors.push(String(error.stack ?? error.message).split("\n").slice(0, 8).join(" | ")));
+  await joinWorld(page, origin, "Gamemaster");
   await page.evaluate(async () => { await game.settings.set("core", "moduleConfiguration", { "jdr-ninja": true }); });
   await page.reload();
-  await page.waitForFunction(() => globalThis.game?.ready && game.modules.get("jdr-ninja")?.api?.openNpcGenerator, null, { timeout: 45000 });
+  await page.waitForFunction(() => globalThis.game?.ready && game.modules.get("jdr-ninja")?.api?.openNpcGenerator, null, { timeout: LOAD_TIMEOUT });
   const apiOrigin = `http://localhost:${server.address().port}`;
-  await check("account pairing asks for no creature permission until creatures are enabled, then the explicit authorization requests it", async () => {
+  await check("one account approval asks for no capability and enables the generators with no second permission", async () => {
     await page.evaluate(() => game.modules.get("jdr-ninja").api.openConnections());
     const connections = page.locator("#jdr-ninja-connections");
     await connections.waitFor();
-    // A browser without an account keeps one subscription link, in the account section only.
-    assert.equal(await connections.locator('[data-jdr-subscriptions]').count(), 1);
-    assert.equal(await connections.locator('[data-jdr-subscriptions="account"]').getAttribute('href'), 'https://www.jdr.ninja/abonnements');
+    // Without an account the window offers to connect and nothing else: a subscription link only comes with a feature's step.
+    assert.equal(await connections.locator('[data-jdr-subscriptions]').count(), 0);
     // The creatures row carries the local compatibility; the system and its version are shown in the generator windows.
     assert.equal(await connections.locator('[data-feature="creatures"][data-compatibility="compatible"]').count(), 1);
-    // The authorization button exists only while an enabled service lacks the device permission.
+    // One approval grants every feature: no state asks for a second permission.
     assert.equal(await connections.locator('[data-action="pairCreatures"]').count(), 0);
     await connections.locator('input[name="accountOrigin"]').evaluate((element, value) => { element.value = value; }, apiOrigin);
     await connections.locator('[data-action="pair"]').click();
@@ -150,16 +115,11 @@ try {
     // The request carries `requestedCapabilities` only when it asks for one.
     assert.deepEqual(mock.calls.filter(call => call.path.endsWith("authorize")).map(call => call.requestedCapabilities), [undefined]);
     assert.equal(await page.evaluate(() => game.settings.get("jdr-ninja", "creaturesEnabled")), false);
-    // Enabling the service is the GM's own choice; the server then reports the permission missing.
-    mock.mode = "ungranted";
+    // Enabling the service is the GM's own choice; it works at once, with no other approval.
     await connections.locator('[name="creaturesEnabled"]').check();
-    const row = connections.locator('[data-feature="creatures"]');
-    await row.locator('[data-action="pairCreatures"]:not([disabled])').waitFor();
-    assert.equal(await row.getAttribute("data-state"), "devicePermissionRequired");
-    mock.mode = "available";
-    await row.locator('[data-action="pairCreatures"]').click();
     await connections.locator('[data-feature="creatures"][data-state="available"]').waitFor();
-    assert.deepEqual(mock.calls.filter(call => call.path.endsWith("authorize")).map(call => call.requestedCapabilities), [undefined, ["dnd-creatures"]]);
+    assert.equal(await connections.locator('[data-action="pairCreatures"]').count(), 0);
+    assert.deepEqual(mock.calls.filter(call => call.path.endsWith("authorize")).map(call => call.requestedCapabilities), [undefined]);
     assert.equal(await page.evaluate(() => game.settings.get("jdr-ninja", "creaturesEnabled")), true);
     await page.evaluate(async () => { await foundry.applications.instances.get("jdr-ninja-connections").close(); });
   });
@@ -242,8 +202,8 @@ try {
     await page.waitForFunction(() => !foundry.applications.instances.get("jdr-ninja-monsters")._preview);
     assert.equal(await page.locator(".jdr-ninja-creature-open").count(), 0);
   });
-  await check("free and ungranted access remain visible without forms or generation", async () => {
-    for (const mode of ["free", "ungranted", "apiUnavailable"]) {
+  await check("free access and a missing API remain visible without forms or generation", async () => {
+    for (const mode of ["free", "apiUnavailable"]) {
       mock.mode = mode;
       await page.evaluate(async () => { await game.settings.set("jdr-ninja", "creaturesEnabled", true); });
       // Enabling reloads the window by itself; its status line then reports the denial.
@@ -252,9 +212,10 @@ try {
       assert.equal(await monster.locator("[data-creature-option]").count(), 0);
       assert.equal(await monster.locator(".fa-gem").count(), 0);
       const subscriptions = monster.locator('[data-jdr-subscriptions="creatures"]');
-      // Only the server's subscription denial offers the link; a missing permission or API does not.
+      // Only the server's subscription denial offers the link; a missing API does not.
       assert.equal(await subscriptions.count(), mode === 'free' ? 1 : 0);
-      if (mode === 'free') assert.equal(await subscriptions.getAttribute('href'), 'https://www.jdr.ninja/abonnements');
+      // The link follows the site the account is paired with.
+      if (mode === 'free') assert.equal(await subscriptions.getAttribute('href'), `${apiOrigin}/abonnements`);
       assert.equal(await monster.locator('[data-action="subscription"]').count(), 0);
       await page.evaluate(async () => { await game.settings.set("jdr-ninja", "creaturesEnabled", false); });
     }
@@ -267,13 +228,13 @@ try {
     });
     const playerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     await playerContext.addInitScript(() => {
-      localStorage.setItem("core.noCanvas", "true"); localStorage.setItem("core.performanceMode", "0"); localStorage.setItem("core.maxFPS", "10");
+      localStorage.setItem("core.noCanvas", "true"); localStorage.setItem("core.performanceMode", "0"); localStorage.setItem("core.maxFPS", "10"); 
+    // Foundry's welcome tour pans a canvas that noCanvas never creates: marking it done keeps it from starting.
+    localStorage.setItem("core.tourProgress", JSON.stringify({ core: { welcome: 999 } }));
     });
     try {
-      const player = await playerContext.newPage(); player.on("pageerror", error => runtimeErrors.push(error.message));
-      await player.goto(`${origin}/join`);
-      await submitJoin(player, user);
-      await player.waitForFunction(() => globalThis.game?.ready === true, null, { timeout: 45000 });
+      const player = await playerContext.newPage(); player.on("pageerror", error => runtimeErrors.push(String(error.stack ?? error.message).split("\n").slice(0, 8).join(" | ")));
+      await joinWorld(player, origin, user);
       const evidence = await player.evaluate(async () => {
         const actor = game.actors.getName("Creature acceptance npc"); await actor.sheet.render({ force: true });
         return { limited: actor.limited, publicBiography: actor.system.details.biography.public,
@@ -295,12 +256,11 @@ try {
     catch (error) { report.cleanup.push({ name, status: "failed", reason: String(error.message) }); report.status = "failed"; process.exitCode = 1; } };
   if (browser) await cleanup("close browser", () => browser.close());
   if (server) await cleanup("close fixture API", () => new Promise(resolveServer => server.close(resolveServer)));
-  if (startAttempted) await cleanup("stop owned Foundry", async () => { if (await busy()) {
-    assert.equal((await status()).world, worldId, "Shared server ownership changed"); await manage(["stop", "--wait=20"]);
-  } assert(!await busy()); });
-  if (worldOwned) await cleanup("remove owned disposable world", removeWorld);
-  if (linkOwned) await cleanup("unlink owned junction", async () => { assert(!await busy());
-    assert.equal((await realpath(modulePath)).toLowerCase(), (await realpath(source)).toLowerCase()); await manage(["unlink", "--kind=module", "--id=jdr-ninja"]); });
+  if (host) {
+    const steps = await host.close({ keepLog: join(dirname(reportPath), "foundry.log") });
+    report.cleanup.push(...steps);
+    if (steps.some(step => step.status === "failed")) { report.status = "failed"; process.exitCode = 1; }
+  }
   report.finishedAtUtc = new Date().toISOString();
   await mkdir(dirname(reportPath), { recursive: true }); await writeFile(reportPath, JSON.stringify(report, null, 2) + "\n");
   console.log(`Report: ${reportPath} (${report.status})`);

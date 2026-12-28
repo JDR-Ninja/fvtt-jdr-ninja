@@ -1,0 +1,340 @@
+{
+  "format": "jdr-ninja-map",
+  "version": 2,
+  "name": "Castle",
+  "grid": {
+    "columns": 12,
+    "rows": 10,
+    "paddingCells": 2
+  },
+  "scale": {
+    "metresPerCell": 1.5,
+    "feetPerCell": 5
+  },
+  "environment": {
+    "darkness": 0.35,
+    "globalLight": true,
+    "sourcesEnabled": true
+  },
+  "start": {
+    "level": "B1",
+    "x": 4.5,
+    "y": 7.5
+  },
+  "levels": [
+    {
+      "id": "L0",
+      "order": 0,
+      "label": "Ground floor",
+      "elevation": 0,
+      "height": 4,
+      "image": {
+        "file": "niveaux/L0.png",
+        "width": 1600,
+        "height": 1400
+      },
+      "seesThrough": [],
+      "voids": [],
+      "areas": [],
+      "walls": [
+        {
+          "type": "wall",
+          "x1": 1,
+          "y1": 3,
+          "x2": 2,
+          "y2": 3,
+          "rules": {
+            "sight": 20,
+            "light": 20,
+            "sound": 20,
+            "move": 20,
+            "distance": {},
+            "attenuation": false
+          }
+        },
+        {
+          "type": "window",
+          "x1": 2,
+          "y1": 3,
+          "x2": 3,
+          "y2": 3,
+          "rules": {
+            "sight": 30,
+            "light": 0,
+            "sound": 40,
+            "move": 20,
+            "distance": {
+              "sight": 2,
+              "sound": 3
+            },
+            "attenuation": true
+          }
+        },
+        {
+          "type": "door",
+          "x1": 3,
+          "y1": 3,
+          "x2": 4,
+          "y2": 3,
+          "state": "open",
+          "rules": {
+            "sight": 20,
+            "light": 20,
+            "sound": 20,
+            "move": 20,
+            "distance": {},
+            "attenuation": false
+          }
+        },
+        {
+          "type": "wall",
+          "x1": 4,
+          "y1": 3,
+          "x2": 7,
+          "y2": 3,
+          "rules": {
+            "sight": 20,
+            "light": 20,
+            "sound": 20,
+            "move": 20,
+            "distance": {},
+            "attenuation": false
+          }
+        },
+        {
+          "type": "secretDoor",
+          "x1": 7,
+          "y1": 3,
+          "x2": 8,
+          "y2": 3,
+          "state": "locked",
+          "rules": {
+            "sight": 20,
+            "light": 20,
+            "sound": 20,
+            "move": 20,
+            "distance": {},
+            "attenuation": false
+          }
+        },
+        {
+          "type": "railing",
+          "x1": 8,
+          "y1": 3,
+          "x2": 10,
+          "y2": 3,
+          "rules": {
+            "sight": 0,
+            "light": 0,
+            "sound": 0,
+            "move": 20,
+            "distance": {},
+            "attenuation": false
+          }
+        }
+      ],
+      "lights": [
+        {
+          "x": 4.5,
+          "y": 7.5,
+          "dim": 4,
+          "bright": 1.5,
+          "color": "#ffb444",
+          "alpha": 0.78,
+          "angle": 90,
+          "direction": 0,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "id": "B1",
+      "order": -1,
+      "label": "Basement",
+      "elevation": -4,
+      "height": 4,
+      "image": {
+        "file": "niveaux/B1.png",
+        "width": 1600,
+        "height": 1400
+      },
+      "seesThrough": [],
+      "voids": [],
+      "areas": [],
+      "walls": [
+        {
+          "type": "wall",
+          "x1": 2,
+          "y1": 4,
+          "x2": 6,
+          "y2": 4,
+          "rules": {
+            "sight": 20,
+            "light": 10,
+            "sound": 20,
+            "move": 20,
+            "distance": {},
+            "attenuation": false
+          }
+        }
+      ],
+      "lights": [
+        {
+          "x": 7.5,
+          "y": 6.5,
+          "dim": 0,
+          "bright": 2,
+          "color": "#ffb444",
+          "alpha": 1,
+          "angle": 360,
+          "direction": 0,
+          "enabled": true
+        },
+        {
+          "x": 9.5,
+          "y": 1.5,
+          "dim": 3,
+          "bright": 0,
+          "color": "#80baff",
+          "alpha": 0.5,
+          "angle": 360,
+          "direction": 0,
+          "enabled": true
+        }
+      ],
+      "drawnWalls": [
+        {
+          "type": "wall",
+          "x1": 2,
+          "y1": 4.25,
+          "x2": 6,
+          "y2": 4,
+          "rules": {
+            "sight": 20,
+            "light": 10,
+            "sound": 20,
+            "move": 20,
+            "distance": {},
+            "attenuation": false
+          }
+        }
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "id": "hall",
+      "type": "passage",
+      "from": {
+        "level": "L0",
+        "x": 1,
+        "y": 5,
+        "width": 1,
+        "height": 1
+      },
+      "to": [
+        {
+          "level": "L0",
+          "x": 9,
+          "y": 7,
+          "width": 1,
+          "height": 1
+        }
+      ],
+      "twoWay": true,
+      "confirm": true,
+      "reveal": false,
+      "placement": "center",
+      "snap": true
+    },
+    {
+      "id": "steps",
+      "type": "stairs",
+      "from": {
+        "level": "L0",
+        "x": 2,
+        "y": 8,
+        "width": 1,
+        "height": 1
+      },
+      "to": [
+        {
+          "level": "B1",
+          "x": 2,
+          "y": 8,
+          "width": 1,
+          "height": 1
+        }
+      ],
+      "twoWay": true,
+      "confirm": true,
+      "reveal": true,
+      "placement": "center",
+      "snap": true
+    },
+    {
+      "id": "hatch",
+      "type": "drop",
+      "from": {
+        "level": "L0",
+        "x": 8,
+        "y": 1,
+        "width": 1,
+        "height": 1
+      },
+      "to": [
+        {
+          "level": "B1",
+          "x": 8,
+          "y": 1,
+          "width": 1,
+          "height": 1
+        }
+      ],
+      "twoWay": false,
+      "confirm": false,
+      "reveal": false,
+      "placement": "relative",
+      "snap": true
+    },
+    {
+      "id": "gate",
+      "type": "portal",
+      "from": {
+        "level": "L0",
+        "x": 5,
+        "y": 5,
+        "width": 1,
+        "height": 1
+      },
+      "to": [
+        {
+          "level": "B1",
+          "x": 3,
+          "y": 6,
+          "width": 1,
+          "height": 1
+        },
+        {
+          "level": "L0",
+          "x": 10,
+          "y": 6,
+          "width": 1,
+          "height": 1
+        },
+        {
+          "level": "B1",
+          "x": 10,
+          "y": 8,
+          "width": 1,
+          "height": 1
+        }
+      ],
+      "twoWay": false,
+      "confirm": true,
+      "reveal": true,
+      "placement": "center",
+      "snap": true
+    }
+  ]
+}

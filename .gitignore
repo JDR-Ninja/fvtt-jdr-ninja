@@ -6,3 +6,6 @@ release/
 # Local agent instructions are maintained outside versioned project files.
 /AGENTS.md
 /CLAUDE.md
+
+# This machine's Foundry install (tools/foundry-host.mjs).
+/tools/foundry-host.local.json

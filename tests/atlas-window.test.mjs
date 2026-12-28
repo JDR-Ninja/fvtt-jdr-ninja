@@ -19,7 +19,7 @@ beforeEach(() => {
   env = createEnv(); engine = fakeEngine(); apps = [];
   setAtlasEngineProvider(() => engine);
   AtlasSyncApp.instance = null;
-  globalThis.fetch = async () => reply({ ok: true, tokenKind: "foundry", account: "Miguel", entitled: true });
+  globalThis.fetch = async () => reply({ ok: true, tokenKind: "foundry", account: "Alice", entitled: true });
 });
 afterEach(async () => {
   for (const app of apps) await app.close();
@@ -123,7 +123,7 @@ test("S2: Atlas off shows « Désactivé », the account, the two facts and one 
   assert.equal(app._s.stage, "enable");
   const html = app.html;
   assert(pill(html, "neutral", FR("panel.state.disabled")));
-  assert(has(html, FR("sync.header.account").replace("{name}", "Miguel")));
+  assert(has(html, FR("sync.header.account").replace("{name}", "Alice")));
   assert(has(html, FR("sync.enable.heading")) && has(html, FR("sync.enable.text")));
   onePrimary(html, ["enable"]);
   assert(!html.includes('data-control="world"'));
@@ -146,7 +146,7 @@ test("S2: switching Atlas on keeps the window open although the switch's own hoo
 // ── S3: world and first import ──────────────────────────────────────────────
 
 test("S3: no Atlas world on the account says so and links to the site", async () => {
-  engine.state.context = { ok: true, status: "noWorld", account: { displayName: "Miguel" }, worlds: [], world: null };
+  engine.state.context = { ok: true, status: "noWorld", account: { displayName: "Alice" }, worlds: [], world: null };
   const app = await opened();
   assert.equal(app._s.stage, "world");
   assert(has(app.html, FR("sync.noWorld")) && has(app.html, FR("sync.noWorldLink")));
@@ -156,7 +156,7 @@ test("S3: no Atlas world on the account says so and links to the site", async ()
 test("S3: several worlds and none chosen shows the picker; choosing one asks first when journals are linked to another world", async () => {
   env.settings.set("atlasWorldId", "");
   const other = { ...WORLD, id: "world-2", title: "Brume" };
-  engine.state.context = { ok: true, status: "ok", account: { displayName: "Miguel" }, worlds: [WORLD, other], world: null };
+  engine.state.context = { ok: true, status: "ok", account: { displayName: "Alice" }, worlds: [WORLD, other], world: null };
   const app = await opened();
   assert.equal(app._s.stage, "world");
   assert(app.html.includes(`<option value="">${FR("sync.header.pickWorld")}</option>`));
@@ -622,19 +622,19 @@ test("S9: « Copier le rapport » copies through the engine and says so on the b
 // ── S11: blocked ────────────────────────────────────────────────────────────
 
 test("S11: a plan without the sync reads « Abonnement requis », keeps the account connected and links to the subscriptions", async () => {
-  engine.state.context = { ok: true, status: "subscription", account: { displayName: "Miguel" }, worlds: [{ ...WORLD, canSync: false }], world: { ...WORLD, canSync: false } };
+  engine.state.context = { ok: true, status: "subscription", account: { displayName: "Alice" }, worlds: [{ ...WORLD, canSync: false }], world: { ...WORLD, canSync: false } };
   const app = await opened();
   const html = app.html;
   assert.equal(app._s.stage, "blocked");
   assert(pill(html, "warning", FR("panel.state.subscriptionRequired")));
-  assert(has(html, FR("sync.header.account").replace("{name}", "Miguel")), "never shown as a failed sign-in");
+  assert(has(html, FR("sync.header.account").replace("{name}", "Alice")), "never shown as a failed sign-in");
   assert(has(html, FR("sync.blocked.subscription")) && has(html, FR("sync.blocked.kept")));
   assert(html.includes('href="https://www.jdr.ninja/abonnements"') && has(html, FR("creatures.subscription")));
   onePrimary(html, []);
 });
 
 test("S11: a GM who is not the owner reads « Action requise » and one sentence, with no button", async () => {
-  engine.state.context = { ok: true, status: "notOwner", account: { displayName: "Miguel" }, worlds: [WORLD], world: null };
+  engine.state.context = { ok: true, status: "notOwner", account: { displayName: "Alice" }, worlds: [WORLD], world: null };
   const app = await opened();
   assert(pill(app.html, "warning", FR("panel.state.attention")));
   assert(has(app.html, FR("sync.blocked.notOwner")));
@@ -647,7 +647,7 @@ test("S11: a site that cannot be reached reads « Erreur » with its sentence an
   assert(pill(app.html, "error", FR("panel.state.error")));
   assert(has(app.html, FR("atlas.status.NETWORK_ERROR")));
   onePrimary(app.html, ["retryLoad"]);
-  engine.state.context = { ok: true, status: "ok", account: { displayName: "Miguel" }, worlds: [WORLD], world: WORLD };
+  engine.state.context = { ok: true, status: "ok", account: { displayName: "Alice" }, worlds: [WORLD], world: WORLD };
   await app.load();
   assert.equal(app._s.stage, "main");
   engine.state.context = { ok: false, status: "MODULE_OUTDATED" };

@@ -85,7 +85,7 @@ export function articleRow(fields) {
   return { id, kind: "article", entryId: id.startsWith("article:") ? id.slice(8) : null, journalId: fields.journalId ?? null, title: fields.title ?? "La Cité d'Althar",
     entryType: fields.entryType ?? "Place", access: fields.access ?? "public", state, action: fields.action ?? null, actions: fields.actions ?? [],
     ticked: fields.ticked ?? (fields.action !== null && fields.action !== undefined), order: 1, warnings: fields.warnings ?? [], refusal: fields.refusal ?? null, reason: null,
-    site: fields.site ?? { rowVersion: 2, updatedAtUtc: "2026-11-27T23:02:11Z", lastEditedBy: "Miguel", slug: "la-cite" },
+    site: fields.site ?? { rowVersion: 2, updatedAtUtc: "2026-11-27T23:02:11Z", lastEditedBy: "Alice", slug: "la-cite" },
     foundry: fields.foundry ?? { modifiedTime: Date.UTC(2026, 10, 28, 14, 15), pageCount: 1 },
     link: fields.link ?? (state === "newInFoundry" || state === "newOnSite" ? null : { atlasEntryId: "x", atlasWorldId: "world-1" }), newAccess: fields.newAccess ?? null, leftList: false, ...fields.extra };
 }
@@ -124,7 +124,7 @@ const summarize = rows => {
 export function fakeEngine(overrides = {}) {
   const listeners = new Set(), calls = [];
   const state = {
-    context: { ok: true, status: "ok", account: { displayName: "Miguel" }, worlds: [WORLD], world: WORLD },
+    context: { ok: true, status: "ok", account: { displayName: "Alice" }, worlds: [WORLD], world: WORLD },
     plan: { ok: true, status: "OK", mode: "routine" }, rows: [], all: null, job: null, queue: { live: null, history: [] }, lastSyncAtUtc: "2026-11-27T02:40:11Z",
     summary: { worldId: "world-1", worldTitle: "Althar", articleCount: 480, drafts: 14, gmSecrets: 38, includeSecrets: false, toImport: 442, estimatedSeconds: 360,
       estimatedMinutes: 6, folderName: "Atlas : Althar", duplicates: [], nothingSent: true },

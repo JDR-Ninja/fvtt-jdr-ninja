@@ -101,14 +101,14 @@ test("no module file reads crypto.subtle, randomUUID or the clipboard API, excep
 // ── the shared pairing component ────────────────────────────────────────────
 
 const installGame = () => {
-  globalThis.game = { i18n: { localize: key => copy[key] ?? key }, world: { title: "Althar" }, user: { name: "Miguel" } };
+  globalThis.game = { i18n: { localize: key => copy[key] ?? key }, world: { title: "Althar" }, user: { name: "Alice" } };
 };
 const challenge = { userCode: "KTRW-4829", verificationUrl: "https://www.jdr.ninja/vtt-overlay/lier?code=KTRW-4829" };
 
 test("the pairing component shows the code while the site waits, and settles with the credential saved by the connection", async () => {
   installGame();
   const seen = [];
-  const connections = { pairAccount: async options => { await options.onChallenge(challenge); return { ok: true, label: "Miguel", allowed: true }; } };
+  const connections = { pairAccount: async options => { await options.onChallenge(challenge); return { ok: true, label: "Alice", allowed: true }; } };
   const flow = new PairingFlow({ connections, onChange: () => seen.push([flow.active, flow.challenge?.userCode ?? null]) });
   assert.deepEqual(flow.context(), { active: false, challenge: null, error: "", instruction: copy["JDRNINJA.pairing.instruction"], grants: false });
   const result = await flow.start({ origin: "https://www.jdr.ninja", deviceName: "Table" });
@@ -160,7 +160,7 @@ test("run() leaves the controller to the window: it forwards the challenge and c
   } }, onChange: () => changes.push(flow.challenge?.userCode ?? null) });
   assert.equal((await flow.run({ origin: "https://www.jdr.ninja", signal: controller.signal })).reason, "cancelled");
   assert.deepEqual([flow.challenge, flow.active, changes], [null, false, ["KTRW-4829"]], "an aborted operation shows nothing late");
-  assert.equal(defaultDeviceName(), "Althar / Miguel");
+  assert.equal(defaultDeviceName(), "Althar / Alice");
   game.world.title = ""; game.user.name = "x".repeat(200);
   assert.equal(defaultDeviceName().length, 100);
 });

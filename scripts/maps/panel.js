@@ -73,11 +73,8 @@ export class MapImportPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       isDone: Boolean(this._result), hasArchive: Boolean(this._archive), busy: this._busy,
       permissionMessage: !gm ? MT("error.notGM") : missing ? MT(`error.${missing}`) : "",
       mapName: summary?.name || this._fileName, fileName: this._fileName,
-      rows: summary ? [
-        { label: MT("summary.levels"), value: summary.levels }, { label: MT("summary.walls"), value: summary.walls },
-        { label: MT("summary.links"), value: summary.links }, { label: MT("summary.areas"), value: summary.areas },
-        { label: MT("summary.drops"), value: summary.drops },
-      ] : [],
+      rows: !summary ? [] : (summary.version === 2 ? ["levels", "walls", "lights", "transitions", "areas"]
+        : ["levels", "walls", "links", "areas", "drops"]).map(key => ({ label: MT(`summary.${key}`), value: summary[key] })),
       folder: this._folder, folderInvalid: Boolean(this._folder) && !folderValid,
       canImport: gm && !missing && Boolean(this._archive) && !this._busy && folderValid,
       locked: !gm || Boolean(missing),

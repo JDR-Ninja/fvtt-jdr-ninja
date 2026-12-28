@@ -1,51 +1,67 @@
+// Native acceptance of variables and macro arguments on a disposable Foundry V14 (tools/foundry-host.mjs: nothing to
+// prepare, the local install is only read). It borrows the companion fixtures and the WebSocket library of the Stream
+// Deck project: STREAM_DECK_HOME, or a `stream-deck` checkout found where it usually is. No companion or hardware.
+//
+//   node tools/variables-e2e.mjs [--headed]
+//
+// The report and screenshots are under dist/acceptance/<world id>/.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { resolve, join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { chromium } from "../../../stream-deck/node_modules/playwright/index.mjs";
-import { WebSocketServer } from "../../../stream-deck/node_modules/ws/wrapper.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { chromium } from "playwright";
 import { proof, equalProof } from "../scripts/stream-deck/protocol.js";
-import { management, portBusy, exists, status, launchedPid, processAlive, stopUnresponsiveOwnedProcess, removeOwnedWorld } from "../../../stream-deck/tools/e2e/lifecycle.mjs";
-import { join as login, enableModule, fixtures, pair } from "../../../stream-deck/tools/e2e/foundry-client.mjs";
-import { until } from "../../../stream-deck/tools/e2e/elgato-host.mjs";
+import { LOAD_TIMEOUT, browserSignals, createFoundryHost, joinWorld } from "./foundry-host.mjs";
 
 const source = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const home = resolve(process.env.FOUNDRY_HOME ?? "C:/github/FoundryWorkshop/FoundryVTT-Portable-14.365");
-const tool = resolve(process.env.SD_E2E_FOUNDRY_TOOL ?? "C:/github/FoundryWorkshop/tools/foundry.mjs");
+const streamDeck = (process.env.STREAM_DECK_HOME ? [process.env.STREAM_DECK_HOME] : [resolve(source, "../../stream-deck"),
+  resolve(source, "../../jdr-ninja-v2/stream-deck")]).find(folder => existsSync(join(folder, "tools/e2e/foundry-client.mjs")));
+assert(streamDeck, "No Stream Deck project found: set STREAM_DECK_HOME to its checkout, with its dependencies installed");
+const borrow = file => import(pathToFileURL(resolve(streamDeck, file)).href);
+const { WebSocketServer } = await borrow("node_modules/ws/wrapper.mjs");
+const { enableModule, fixtures } = await borrow("tools/e2e/foundry-client.mjs");
+const { until } = await borrow("tools/e2e/elgato-host.mjs");
+/** Pairs through the native window as a GM does: address, key, then the one button, which saves and switches on. */
+async function pair(page, port, key) {
+  await page.evaluate(() => { game.modules.get("jdr-ninja").api.openStreamDeck(); });
+  const panel = page.locator("#jdr-ninja-stream-deck");
+  await panel.locator('[data-stream-deck-address] summary').click();
+  await panel.locator('[name="streamDeckUrl"]').fill(`ws://127.0.0.1:${port}/jdr-ninja`);
+  await panel.locator('[name="streamDeckKey"]').fill(key);
+  await panel.locator('[data-primary][data-action="save"]').click();
+  await page.waitForFunction(() => game.modules.get("jdr-ninja").api.streamDeck.status().state === "ready");
+  const sessionId = await page.evaluate(() => game.modules.get("jdr-ninja").api.streamDeck.status().sessionId);
+  await page.evaluate(async () => { await foundry.applications.instances.get("jdr-ninja-stream-deck")?.close(); });
+  return sessionId;
+}
+
 const worldId = `zz-jdr-streamdeck-variables-${Date.now()}-${randomBytes(3).toString("hex")}`;
-const hostname = process.env.FOUNDRY_HOST ?? "localhost", port = Number(process.env.FOUNDRY_PORT ?? 30000), origin = `http://${hostname}:${port}`;
-assert(["localhost", "127.0.0.1"].includes(hostname)); assert(Number.isInteger(port) && port > 0 && port < 65536);
-const env = { ...process.env, FOUNDRY_HOME: home, FOUNDRY_HOST: hostname, FOUNDRY_PORT: String(port) };
-const worlds = join(home, "Data/worlds"), worldPath = join(worlds, worldId), modulePath = join(home, "Data/modules/jdr-ninja");
 const output = join(source, "dist/acceptance", worldId);
 const report = { worldId, startedAtUtc: new Date().toISOString(), coverage: "Real Foundry native windows/settings/module API, no companion or Elgato hardware", cases: [], cleanup: [], browserErrors: [] };
-let browser, gm, wire, worldOwned = false, linkOwned = false, startAttempted = false, pid;
+let host, origin, browser, gm, wire;
 const cases = async (name, action) => { console.log(`Running ${name}`); const row = { name }; report.cases.push(row);
   try { row.evidence = await action(); row.status = "passed"; } catch (error) { row.status = "failed"; throw error; } };
-let interrupted = false;
-const interrupt = () => { interrupted = true; void browser?.close().catch(() => {}); };
-process.once("SIGINT", interrupt); process.once("SIGTERM", interrupt);
 await mkdir(output, { recursive: true });
 try {
-  assert.equal(await portBusy("127.0.0.1", port), false, "Peer owns Foundry port; preserve its instance");
-  assert.equal(await exists(worldPath), false);
-  browser = await chromium.launch({ headless: !process.argv.includes("--headed") });
-  if (await exists(modulePath)) assert.equal((await realpath(modulePath)).toLowerCase(), (await realpath(source)).toLowerCase());
-  else { await management(tool, ["link", "--kind=module", `--source=${source}`], env); linkOwned = true; }
-  await management(tool, ["create", `--world=${worldId}`, "--system=dnd5e"], env); worldOwned = true;
-  startAttempted = true;
-  try { pid = launchedPid((await management(tool, ["start", `--world=${worldId}`, "--wait=45"], env)).stdout); }
-  catch (error) { pid = launchedPid(error.stdout); throw error; }
-  assert.equal((await status(origin)).world, worldId);
+  host = await createFoundryHost({ worldId });
+  origin = host.origin;
+  assert.equal(host.versions.core.split(".")[0], "14");
+  await host.installModule();
+  await host.start();
+  browser = await chromium.launch({ headless: !process.argv.includes("--headed"), ...browserSignals });
   async function seat(name) {
     console.log(`Joining ${name === "Gamemaster" ? "initial GM" : "fixture user"}`);
-    assert(!interrupted);
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-    await context.addInitScript(() => { localStorage.setItem("core.noCanvas", "true"); localStorage.setItem("core.maxFPS", "10"); });
+    await context.addInitScript(() => {
+      localStorage.setItem("core.noCanvas", "true"); localStorage.setItem("core.maxFPS", "10");
+      // Foundry's welcome tour can cover the page and block clicks: marking it done keeps it from starting.
+      localStorage.setItem("core.tourProgress", JSON.stringify({ core: { welcome: 999 } }));
+    });
     const page = await context.newPage(); page.setDefaultTimeout(30000);
     page.on("pageerror", error => report.browserErrors.push({ message: error.message.slice(0, 400), stack: error.stack?.slice(0, 2200) }));
-    try { await login(page, origin, name); } catch (error) {
+    try { await joinWorld(page, origin, name); } catch (error) {
       report.startup = await page.evaluate(() => ({ path: location.pathname, ready: globalThis.game?.ready,
         version: globalThis.game?.version, release: globalThis.game?.data?.release,
         moduleActive: globalThis.game?.modules?.get("jdr-ninja")?.active })); throw error;
@@ -55,16 +71,20 @@ try {
   const native = await fixtures(gm, worldId); const other = await seat(native.gmBName), player = await seat(native.playerName);
   report.versions = await gm.evaluate(() => ({ foundry: game.version, system: game.system.version, module: game.modules.get("jdr-ninja").version }));
   await cases("advanced menus visible without enabling Stream Deck", async () => {
-    // The Variables and Macros buttons live in the Stream Deck window, which opens without enabling Stream Deck.
-    await gm.evaluate(() => { game.modules.get("jdr-ninja").api.openStreamDeck(); });
-    const panel = gm.locator("#jdr-ninja-stream-deck"); await panel.locator('[data-action="openVariables"]').waitFor();
-    await panel.locator('[data-action="openVariables"]').click(); await gm.locator("#jdr-ninja-variables").waitFor();
+    // Variables and Macros are reached from the Stream Deck line of the Connections window, switched on or not.
+    await gm.evaluate(() => { game.modules.get("jdr-ninja").api.openConnections(); });
+    const connections = gm.locator("#jdr-ninja-connections"), row = connections.locator('[data-feature="stream-deck"]');
+    await row.locator('[data-jn-menu-toggle]').click();
+    await row.locator('[data-action="openMacroArguments"]').waitFor();
+    await row.locator('[data-action="openVariables"]').click(); await gm.locator("#jdr-ninja-variables").waitFor();
     const evidence = await gm.evaluate(() => ({ consent: game.settings.get("jdr-ninja", "streamDeckEnabled"),
       scopes: ["variablesWorld", "variablesPersonal"].map(key => game.settings.settings.get(`jdr-ninja.${key}`).scope),
       controller: game.settings.get("jdr-ninja", "variablesWorld").controller === game.user.id }));
     assert.equal(evidence.consent, false); assert.deepEqual(evidence.scopes, ["world", "user"]); assert.equal(evidence.controller, true); return evidence;
   });
   const panel = gm.locator("#jdr-ninja-variables");
+  // The writing GM is assigned from the window's « ⋮ » menu.
+  const assign = async (window, id) => { await window.locator('[data-jn-menu-toggle]').click(); await window.locator(`[data-action="controller"][data-id="${id}"]`).click(); };
   let variableId;
   await cases("create stored variable through native window", async () => {
     await panel.locator('[data-action="scope"][data-value="world"]').click();
@@ -86,6 +106,7 @@ try {
     assert.deepEqual(state, { name: "Acceptance number", current: 7, default: 2 });
     assert.equal(await panel.locator('[data-field="name"]').inputValue(), "Unsaved name");
     // Reload deliberately confirms abandoning this draft.
+    await panel.locator('[data-jn-menu-toggle]').click();
     const click = panel.locator('[data-action="reload"]').click();
     await gm.locator('dialog [data-action="yes"]').click(); await click;
     return state;
@@ -94,15 +115,14 @@ try {
     const result = await other.evaluate(async id => { try { await game.modules.get("jdr-ninja").api.variables.mutate({ operation: "set", variable: { source: "variable", scope: "world", id }, value: 9 }); return "unexpected"; } catch (error) { return error.code; } }, variableId);
     assert.equal(result, "notController");
     const userId = await other.evaluate(() => game.user.id);
-    await panel.locator('[name="controller"]').selectOption(userId); await panel.locator('[data-action="controller"]').click();
+    await assign(panel, userId);
     await other.waitForFunction(() => game.settings.get("jdr-ninja", "variablesWorld").controller === game.user.id);
     await other.evaluate(async id => { await game.modules.get("jdr-ninja").api.variables.mutate({ operation: "set", variable: { source: "variable", scope: "world", id }, value: 9 }); }, variableId);
     await gm.waitForFunction(id => game.settings.get("jdr-ninja", "variablesWorld").variables.find(v => v.id === id)?.current === 9, variableId);
     // Transfer back through the second GM's native window.
     await other.evaluate(() => { game.modules.get("jdr-ninja").api.openVariables(); });
-    const otherPanel = other.locator("#jdr-ninja-variables"); await otherPanel.locator('[name="controller"]').waitFor();
-    await otherPanel.locator('[name="controller"]').selectOption(await gm.evaluate(() => game.user.id));
-    await otherPanel.locator('[data-action="controller"]').click();
+    const otherPanel = other.locator("#jdr-ninja-variables"); await otherPanel.waitFor();
+    await assign(otherPanel, await gm.evaluate(() => game.user.id));
     await gm.waitForFunction(() => game.settings.get("jdr-ninja", "variablesWorld").controller === game.user.id);
     return { refused: result, transferredValue: 9, transferredBack: true };
   });
@@ -112,7 +132,7 @@ try {
     await player.waitForFunction(() => game.settings.get("jdr-ninja", "variablesPersonal").variables.length === 1);
     const id = await player.evaluate(() => game.settings.get("jdr-ninja", "variablesPersonal").variables[0].id);
     await player.evaluate(async id => { await game.modules.get("jdr-ninja").api.variables.mutate({ operation: "set", variable: { source: "variable", scope: "personal", id }, value: 3 }); }, id);
-    await player.reload(); await player.waitForFunction(() => game.ready && game.modules.get("jdr-ninja").api);
+    await player.reload(); await player.waitForFunction(() => game.ready && game.modules.get("jdr-ninja").api, null, { timeout: LOAD_TIMEOUT });
     const result = await player.evaluate(async id => ({ value: await game.modules.get("jdr-ninja").api.variables.read({ source: "variable", scope: "personal", id }), user: game.user.id }), id);
     assert.equal(result.value, 3); assert.equal(await gm.evaluate(() => game.settings.get("jdr-ninja", "variablesPersonal").variables.length), 0); return result;
   });
@@ -178,7 +198,7 @@ try {
     assert.equal(result.code, "executed"); assert.equal(await gm.evaluate(() => game.user.getFlag("jdr-ninja", "acceptanceAmount")), 9); return { result: result.code, amount: 9 };
   });
   await cases("world persistence survives controller browser reload", async () => {
-    await gm.reload(); await gm.waitForFunction(() => game.ready && game.modules.get("jdr-ninja").api);
+    await gm.reload(); await gm.waitForFunction(() => game.ready && game.modules.get("jdr-ninja").api, null, { timeout: LOAD_TIMEOUT });
     const value = await gm.evaluate(async id => game.modules.get("jdr-ninja").api.variables.read({ source: "variable", scope: "world", id }), variableId); assert.equal(value, 9);
     await gm.evaluate(() => { game.modules.get("jdr-ninja").api.openVariables(); }); await gm.locator("#jdr-ninja-variables").waitFor();
     await gm.locator('#jdr-ninja-variables [data-action="scope"][data-value="world"]').click({ noWaitAfter: true });
@@ -248,8 +268,7 @@ try {
       catch (error) { return error.code; }
     }, variableId); assert.equal(refusal, "wrongSession");
     assert.equal(await other.evaluate(id => game.settings.get("jdr-ninja", "variablesWorld").controller === id, controller), true);
-    await other.locator('#jdr-ninja-variables [name="controller"]').selectOption(await other.evaluate(() => game.user.id));
-    await other.locator('#jdr-ninja-variables [data-action="controller"]').click();
+    await assign(other.locator("#jdr-ninja-variables"), await other.evaluate(() => game.user.id));
     await other.waitForFunction(() => game.settings.get("jdr-ninja", "variablesWorld").controller === game.user.id);
     await other.evaluate(async id => { await game.modules.get("jdr-ninja").api.variables.mutate({ operation: "set", variable: { source: "variable", scope: "world", id }, value: 11 }); }, variableId);
     const value = await other.evaluate(async id => game.modules.get("jdr-ninja").api.variables.read({ source: "variable", scope: "world", id }), variableId); assert.equal(value, 11);
@@ -265,13 +284,10 @@ finally {
     catch (error) { report.cleanup.push({ name, status: "failed", reason: error.message }); report.status = "failed"; process.exitCode = 1; } }
   if (browser) await cleanup("browser", () => browser.close());
   if (wire) await cleanup("companion contract simulator", async () => { for (const socket of wire.clients) socket.terminate(); await new Promise(resolve => wire.close(resolve)); });
-  if (startAttempted) await cleanup("owned Foundry", async () => {
-    if (await portBusy("127.0.0.1", port)) { assert.equal((await status(origin)).world, worldId); await management(tool, ["stop", "--wait=20"], env); }
-    if (await processAlive(pid)) await stopUnresponsiveOwnedProcess(pid, { home, worldId, port });
-    assert.equal(await portBusy("127.0.0.1", port), false);
-  });
-  if (worldOwned) await cleanup("owned world", async () => { assert.equal(await portBusy("127.0.0.1", port), false); assert.equal(await processAlive(pid), false); await removeOwnedWorld(worlds, worldId, worldPath); });
-  if (linkOwned) await cleanup("owned module link", async () => { assert.equal(await portBusy("127.0.0.1", port), false); assert.equal((await realpath(modulePath)).toLowerCase(), source.toLowerCase()); await management(tool, ["unlink", "--kind=module", "--id=jdr-ninja"], env); });
-  process.removeListener("SIGINT", interrupt); process.removeListener("SIGTERM", interrupt);
+  if (host) {
+    const steps = await host.close({ keepLog: join(output, "foundry.log") });
+    report.cleanup.push(...steps);
+    if (steps.some(step => step.status === "failed")) { report.status = "failed"; process.exitCode = 1; }
+  }
   report.finishedAtUtc = new Date().toISOString(); await writeFile(join(output, "report.json"), JSON.stringify(report, null, 2)); console.log(`Report: ${join(output, "report.json")} (${report.status})`);
 }

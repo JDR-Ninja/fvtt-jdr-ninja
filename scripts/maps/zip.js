@@ -1,5 +1,5 @@
 import { MapError } from "./errors.js";
-import { DESCRIPTION_FILE, imageExtension, isSafeEntryName, validateDescription } from "./description.js";
+import { DESCRIPTION_FILE, MAP_VERSION_2, imageExtension, isSafeEntryName, validateDescription } from "./description.js";
 
 /** What the reader accepts. The archive and every entry are measured from the zip directory before anything is inflated. */
 export const ARCHIVE_LIMITS = Object.freeze({
@@ -35,6 +35,26 @@ export function crc32(bytes) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+/** The pixel size a PNG or WebP announces in its header, or null when it cannot be read. */
+export function imageDimensions(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const chunk = (at, text) => [...text].every((letter, i) => bytes[at + i] === letter.charCodeAt(0));
+  const u24 = at => view.getUint16(at, true) | (bytes[at + 2] << 16);
+  const size = (width, height) => width > 0 && height > 0 ? { width, height } : null;
+  if (imageKind(bytes) === "png") return bytes.length >= 24 && chunk(12, "IHDR") ? size(view.getUint32(16), view.getUint32(20)) : null;
+  if (imageKind(bytes) !== "webp" || bytes.length < 30) return null;
+  if (chunk(12, "VP8X")) return size(u24(24) + 1, u24(27) + 1);
+  if (chunk(12, "VP8L")) {
+    if (bytes[20] !== 0x2f) return null;
+    const bits = view.getUint32(21, true);
+    return size((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
+  }
+  if (chunk(12, "VP8 ") && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+    return size(view.getUint16(26, true) & 0x3fff, view.getUint16(28, true) & 0x3fff);
+  }
+  return null;
+}
+
 /** A damaged or unsupported archive. The reason goes to the console, not to the window. */
 const bad = (reason, cause) => new MapError("notZip", { detail: reason }, cause);
 
@@ -67,6 +87,9 @@ export async function readMapArchive(input) {
   try { carte = JSON.parse(new TextDecoder().decode(raw).replace(/^﻿/, "")); }
   catch (error) { throw new MapError("badDescription", { detail: DESCRIPTION_FILE }, error); }
   validateDescription(carte);
+  if (carte.version === MAP_VERSION_2) {
+    try { UTF8.decode(raw); } catch (error) { throw new MapError("badDescription", { detail: DESCRIPTION_FILE }, error); }
+  }
 
   // Every image the levels name has to be there, of a bounded size and what its extension says.
   const wanted = new Set();
@@ -81,6 +104,16 @@ export async function readMapArchive(input) {
     const data = await extract(entries.get(file));
     const kind = imageKind(data);
     if (!kind || kind !== KIND_OF_EXTENSION[imageExtension(file)]) throw new MapError("badImage", { file });
+    // Version 2 states each image's size: it has to be the file's.
+    if (carte.version === MAP_VERSION_2) {
+      const actual = imageDimensions(data);
+      if (!actual) throw new MapError("badImage", { file });
+      for (const level of carte.levels) {
+        if (level.image.file === file && (level.image.width !== actual.width || level.image.height !== actual.height)) {
+          throw new MapError("imageSize", { file });
+        }
+      }
+    }
     images.set(file, { bytes: data, type: MIME[kind] });
   }
   return { carte, images };

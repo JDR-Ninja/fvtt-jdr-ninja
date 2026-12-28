@@ -194,9 +194,28 @@ authorize.
 
 Export a map from the **JDR Ninja map generator** as a Foundry ZIP, then import it
 here. The file becomes **one scene with one level per floor**: the level images,
-walls, doors and secret doors, windows and railings,
+walls (the angled walls of a hull at their angle), doors and secret doors, windows (seen through from close by) and railings,
 **stairs, ladders and lifts that offer the level change**, water, ice and tight
 squeezes that slow movement, and drops that take a token down a floor.
+
+A map in **version 2** of the format also sets:
+
+- walls with their own sight, light, sound and movement rules, and doors that are
+  closed, open or locked;
+- the light sources, the darkness and daylight of the scene, and its starting view;
+- level changes, passages, portals and drops between places of the same map.
+
+On a map with global illumination, the map's lights are off by day and light up when
+the scene's darkness reaches 0.25, and rooms are still seen without a light up to 0.75.
+Above 0.75, players see only what a light or their own vision shows (a map exported
+darker than that keeps global illumination at any darkness). You can change both
+limits in the scene's settings and in the lights' settings. If you turn global
+illumination off by hand without darkening the scene, the lights stay off: darken the
+scene too, or lower the lights' darkness activation range.
+
+A version 2 import is complete or it fails: if Foundry does not keep part of the
+scene, the new scene is deleted and the window names what was affected. Importing
+the same file again makes a separate scene.
 
 1. In Foundry, open the **Scenes** tab and click **Import a JDR Ninja map**, or run
    `game.modules.get("jdr-ninja").api.openMapImport()`.

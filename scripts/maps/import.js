@@ -1,11 +1,11 @@
 import { I18N } from "../constants.js";
 import { MapError } from "./errors.js";
-import { imageExtension } from "./description.js";
+import { MAP_VERSION_2, imageExtension } from "./description.js";
 import { GRID_SIZE, SCENE_PADDING, absoluteRegionUuid, buildSceneData, normalizeFolder, paddingShift, sceneScale, teleportLinks } from "./translate.js";
 
 /** Files go to the world's user data, the same source the file picker browses first. */
 export const DATA_SOURCE = "data";
-const REGION_NAMES = ["scene", "level", "link", "stairs", "ladder", "lift", "hatch", "ramp", "water", "ice", "squeeze", "dropSource", "dropDestination"];
+const REGION_NAMES = ["scene", "level", "link", "stairs", "ladder", "lift", "hatch", "ramp", "water", "ice", "squeeze", "dropSource", "dropDestination", "passage", "portal", "landing"];
 const locks = new Set();
 
 /** The localized names a Region or Level gets (`JDRNINJA.maps.region.<name>`). */
@@ -93,36 +93,92 @@ export function foundryServices() {
 }
 
 /**
- * Checks that every teleport behavior of the created Scene reaches its destination Region. Foundry stores that
- * destination as a UUID relative to the behavior; if it does not resolve (or the behavior was dropped as invalid),
- * the absolute UUID is written with an update, or the behavior is created again. Returns the ids it could not fix.
+ * Whether the behavior leads to exactly these Regions of this Scene: each stored destination resolves to a Region
+ * whose parent is the Scene, and together they are the expected set.
+ */
+function reaches(scene, behavior, destinationIds, services) {
+  const found = new Set();
+  for (const uuid of behavior.system.destinations ?? []) {
+    const target = services.resolve(uuid, behavior);
+    if (target?.documentName !== "Region" || target.parent?.id !== scene.id || !destinationIds.includes(target.id)) return false;
+    found.add(target.id);
+  }
+  return found.size === destinationIds.length;
+}
+
+/**
+ * Checks that every teleport behavior of the created Scene reaches all of its destination Regions. Foundry stores them
+ * as UUIDs relative to the behavior; if they do not resolve to the expected set (or the behavior was dropped as
+ * invalid), the whole set of absolute UUIDs is written with an update, which keeps the behavior and its settings, or
+ * the behavior is created again. The result is read back. Returns the behavior ids it could not fix.
  */
 export async function ensureTeleports(scene, data, services) {
   const failed = [];
-  for (const { regionId, behaviorId, destinationId } of teleportLinks(data)) {
-    const absolute = absoluteRegionUuid(scene.id, destinationId);
+  for (const { regionId, behaviorId, destinationIds } of teleportLinks(data)) {
+    const absolute = destinationIds.map(id => absoluteRegionUuid(scene.id, id));
     const region = scene.regions.get(regionId);
     const behavior = region?.behaviors.get(behaviorId);
     try {
+      if (!region) { failed.push(behaviorId); continue; }
       if (behavior) {
-        const [uuid] = behavior.system.destinations ?? [];
-        const target = uuid ? services.resolve(uuid, behavior) : null;
-        if (target?.documentName === "Region" && target.id === destinationId) continue;
-        await behavior.update({ "system.destinations": [absolute] });
-      } else if (region) {
+        if (reaches(scene, behavior, destinationIds, services)) continue;
+        await behavior.update({ "system.destinations": absolute });
+      } else {
         const source = data.regions.find(r => r._id === regionId).behaviors.find(b => b._id === behaviorId);
-        await region.createEmbeddedDocuments("RegionBehavior", [{ ...source, system: { ...source.system, destinations: [absolute] } }], { keepId: true });
-      } else failed.push(behaviorId);
+        await region.createEmbeddedDocuments("RegionBehavior", [{ ...source, system: { ...source.system, destinations: absolute } }], { keepId: true });
+      }
+      const repaired = region.behaviors.get(behaviorId);
+      if (!repaired || !reaches(scene, repaired, destinationIds, services)) failed.push(behaviorId);
     } catch { failed.push(behaviorId); }
   }
   return failed;
 }
 
 /**
+ * What a created version 2 Scene is missing, as keys of `JDRNINJA.maps.incomplete.*`: documents Foundry did not keep,
+ * and the lighting and starting view it did not save.
+ */
+export function missingFromScene(scene, data) {
+  const problems = [];
+  const holds = (collection, documents) => documents.every(document => collection?.get(document._id));
+  if (!holds(scene.levels, data.levels)) problems.push("levels");
+  if (!holds(scene.walls, data.walls)) problems.push("walls");
+  if (!holds(scene.lights, data.lights)) problems.push("lights");
+  if (!data.regions.every(region => {
+    const created = scene.regions.get(region._id);
+    return created && holds(created.behaviors, region.behaviors);
+  })) problems.push("regions");
+  const range = data.environment.globalLight.darkness;
+  if (scene.environment?.darknessLevel !== data.environment.darknessLevel
+    || scene.environment?.globalLight?.enabled !== data.environment.globalLight.enabled
+    || (range && ["min", "max"].some(key => scene.environment.globalLight.darkness?.[key] !== range[key]))) problems.push("lighting");
+  const initialLevel = scene._source?.initialLevel ?? scene.initialLevel?.id;
+  if (initialLevel !== data.initialLevel || (data.initial
+    && ["x", "y", "scale"].some(key => scene.initial?.[key] !== data.initial[key]))) problems.push("view");
+  return problems;
+}
+
+/**
+ * A version 2 import is all or nothing: a Scene that lacks something is deleted (it is this import's own) and the
+ * failure names what was lost.
+ */
+async function assertComplete(scene, data, failed, transitionIds, { i18n }, details) {
+  const problems = missingFromScene(scene, data).map(key => i18n.localize(`${I18N}.maps.incomplete.${key}`));
+  if (failed.length) {
+    const transitions = [...new Set(failed.map(id => transitionIds.get(id) ?? id))].join(", ");
+    problems.unshift(`${i18n.localize(`${I18N}.maps.incomplete.transitions`)} ${transitions}`);
+  }
+  if (!problems.length) return;
+  const deleted = await Promise.resolve().then(() => scene.delete()).then(() => true, () => false);
+  throw new MapError(deleted ? "sceneIncomplete" : "sceneIncompleteKept", { ...details, name: data.name, problems: problems.join("; ") });
+}
+
+/**
  * Imports a map archive (see readMapArchive): makes the folder, uploads each level image, builds the Scene and creates
  * it with its ids kept. GM only, with the permissions to upload files and to use the file browser. An image never takes
  * the name of a file the folder already holds, so an earlier import's images are never replaced. Nothing is created in
- * the world unless every image was uploaded; a failure after some uploads lists them in `error.details.uploaded`.
+ * the world unless every image was uploaded; a failure after some uploads lists them in `error.details.uploaded`. A
+ * version 2 map whose Scene comes out incomplete is deleted and reported as a failure.
  *
  * @param {{ carte: object, images: Map<string, {bytes: Uint8Array, type: string}> }} archive
  * @param {{ folder: string, onProgress?: (state: {step: string, current?: number, total?: number, file?: string}) => void }} options
@@ -150,7 +206,7 @@ export async function importMap(archive, { folder, onProgress = () => {} } = {},
     let listing;
     try { listing = await files.browse(DATA_SOURCE, path); }
     catch (error) { throw new MapError("folderUnreadable", { folder: path }, error); }
-    const used = folderFileNames(listing), images = {};
+    const used = folderFileNames(listing), images = Object.create(null);
     for (const [index, level] of carte.levels.entries()) {
       const image = archive.images.get(level.image.file);
       const name = uploadName(level.image.file, used);
@@ -170,7 +226,9 @@ export async function importMap(archive, { folder, onProgress = () => {} } = {},
     const { x, y } = services.SquareGrid
       ? new services.SquareGrid({ size: GRID_SIZE, distance, units }).calculateDimensions(width, height, SCENE_PADDING)
       : paddingShift(width, height, GRID_SIZE, SCENE_PADDING);
+    const transitionIds = new Map();
     const data = buildSceneData(carte, {
+      transitionIds,
       gridSize: GRID_SIZE, padding: SCENE_PADDING, distance, units, images, paddingShift: { x, y },
       sceneId: services.randomID(), names: localizedNames(key => current.i18n.localize(key)),
       movementActions: movementCostActions(services.config?.Token?.movement?.actions),
@@ -181,7 +239,10 @@ export async function importMap(archive, { folder, onProgress = () => {} } = {},
     if (!scene) throw new MapError("sceneFailed", { uploaded: [...uploaded], folder: path });
 
     const warnings = [];
-    if ((await ensureTeleports(scene, data, services)).length) warnings.push("drops");
+    const failed = await ensureTeleports(scene, data, services);
+    if (carte.version === MAP_VERSION_2) {
+      await assertComplete(scene, data, failed, transitionIds, current, { uploaded: [...uploaded], folder: path });
+    } else if (failed.length) warnings.push("drops");
     return { scene, folder: path, uploaded, warnings };
   } catch (error) {
     if (error instanceof MapError) {

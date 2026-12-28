@@ -3,19 +3,33 @@
  * Walls and Regions. Pure: no Foundry globals, so it runs in Node tests; the Foundry side (import.js) feeds it the
  * uploaded image paths, the world's scale and the padding shift.
  */
+import { MAP_VERSION_2, levelWalls } from "./description.js";
+import { COST_AREA_TYPES, planTransitions } from "./description-v2.js";
+import { cellRectangles } from "./geometry.js";
+
+export { cellRectangles };
+
 export const GRID_SIZE = 100;
 export const SCENE_PADDING = 0.25;
 const SQUARE_GRID = 1;
-const NONE = 0, NORMAL = 20;
+const NONE = 0, NORMAL = 20, PROXIMITY = 30;
 const REGION_VISIBILITY_LAYER = 0;
 const DOOR = 1, SECRET_DOOR = 2;
+const DOOR_STATE = Object.freeze({ closed: 0, open: 1, locked: 2 });
+const DOOR_TYPE = Object.freeze({ door: DOOR, secretDoor: SECRET_DOOR });
+/** Version 2 darkness ranges where the map has global illumination: its lights wait for the dusk, and global
+ * illumination ends at night, when only lights and tokens' own vision show anything. */
+export const NIGHT_LIGHTS = Object.freeze({ min: 0.25, max: 1 });
+export const DAY_GLOBAL_LIGHT = Object.freeze({ min: 0, max: 0.75 });
 
-/** How each wall type blocks movement, sight, light and sound (CONST.EDGE_SENSE_TYPES: 0 none, 20 normal). */
+/** How each wall type blocks movement, sight, light and sound (CONST.EDGE_SENSE_TYPES: 0 none, 20 normal,
+ * 30 proximity). A window is Foundry's own « Window » wall preset: sight and light pass it only for a source close to
+ * it (see the threshold set in buildSceneData). */
 const WALLS = Object.freeze({
   wall: { door: 0, move: NORMAL, sight: NORMAL, light: NORMAL, sound: NORMAL },
   door: { door: DOOR, move: NORMAL, sight: NORMAL, light: NORMAL, sound: NORMAL },
   secretDoor: { door: SECRET_DOOR, move: NORMAL, sight: NORMAL, light: NORMAL, sound: NORMAL },
-  window: { door: 0, move: NORMAL, sight: NONE, light: NONE, sound: NORMAL },
+  window: { door: 0, move: NORMAL, sight: PROXIMITY, light: PROXIMITY, sound: NORMAL },
   railing: { door: 0, move: NORMAL, sight: NONE, light: NONE, sound: NONE },
 });
 
@@ -25,12 +39,12 @@ const COLORS = Object.freeze({ link: "#7a5af8", water: "#3b82f6", ice: "#7dd3fc"
 export const DEFAULT_NAMES = Object.freeze({
   scene: "JDR Ninja map", level: "Level", link: "Passage between levels", stairs: "Stairs", ladder: "Ladder",
   lift: "Lift", hatch: "Hatch", ramp: "Ramp", water: "Water", ice: "Ice", squeeze: "Tight squeeze",
-  dropSource: "Drop", dropDestination: "Drop landing",
+  dropSource: "Drop", dropDestination: "Drop landing", passage: "Passage", portal: "Portal", landing: "Arrival",
 });
 
 const LINK_KINDS = Object.freeze(["stairs", "ladder", "lift", "hatch", "ramp"]);
 /** The difficult ground that becomes a movement cost Region. Lava and pits stay on the image. */
-const COST_AREAS = Object.freeze(["water", "ice", "squeeze"]);
+const COST_AREAS = COST_AREA_TYPES;
 
 /* ---------------------------------- ids ---------------------------------- */
 
@@ -82,42 +96,6 @@ export function paddingShift(width, height, size = GRID_SIZE, padding = SCENE_PA
   return { x: Math.ceil((padding * width) * (1 / size)) * size, y: Math.ceil((padding * height) * (1 / size)) * size };
 }
 
-/**
- * Merges the row spans of a cell set into rectangles, in cells: spans touching in a row join first, then a span that
- * repeats the previous row's x and length grows that rectangle downwards. Sorted by (y, x).
- */
-export function cellRectangles(map) {
-  const rows = new Map();
-  for (const row of map ?? []) {
-    const spans = rows.get(row.y) ?? [];
-    for (const span of row.spans) spans.push({ x: span.x, end: span.x + span.length });
-    rows.set(row.y, spans);
-  }
-  const rectangles = [];
-  let open = new Map();
-  let previous = null;
-  for (const y of [...rows.keys()].sort((a, b) => a - b)) {
-    const merged = [];
-    for (const span of rows.get(y).sort((a, b) => a.x - b.x || a.end - b.end)) {
-      const last = merged.at(-1);
-      if (last && span.x <= last.end) last.end = Math.max(last.end, span.end);
-      else merged.push({ ...span });
-    }
-    const next = new Map();
-    for (const span of merged) {
-      const key = `${span.x}:${span.end}`;
-      const rectangle = previous === y - 1 ? open.get(key) : undefined;
-      if (rectangle) { rectangle.height++; next.set(key, rectangle); }
-      else {
-        const created = { x: span.x, y, width: span.end - span.x, height: 1 };
-        rectangles.push(created); next.set(key, created);
-      }
-    }
-    open = next; previous = y;
-  }
-  return rectangles.sort((a, b) => a.y - b.y || a.x - b.x || a.width - b.width || a.height - b.height);
-}
-
 /** The row spans of a list of `{x, y}` cells. */
 export function cellsToMap(cells) {
   const rows = new Map();
@@ -151,7 +129,7 @@ const round = value => Math.round(value * 1e6) / 1e6 + 0;
 /**
  * The creation data of the Scene, as `Scene.create(data, { keepId: true })` takes it.
  *
- * @param {object} carte               A description accepted by validateDescription.
+ * @param {object} carte               A description accepted by validateDescription (version 1 or 2).
  * @param {object} options
  * @param {number} options.distance    Distance of one grid space, in `units`.
  * @param {string} options.units       "m" or "ft".
@@ -162,8 +140,10 @@ const round = value => Math.round(value * 1e6) / 1e6 + 0;
  * @param {string} [options.sceneId]   The Scene's id; derived from the description when absent.
  * @param {string[]} [options.movementActions]     The movement actions a movement cost Region sets (squeeze: all).
  * @param {Partial<typeof DEFAULT_NAMES>} [options.names]  Localized names.
+ * @param {Map<string, string>} [options.transitionIds]  Version 2: filled with the transition of each behavior id.
  */
 export function buildSceneData(carte, options = {}) {
+  if (carte.version === MAP_VERSION_2) return buildSceneDataV2(carte, options);
   const { distance, units, images = {} } = options;
   if (!(distance > 0) || !units) throw new TypeError("buildSceneData needs the distance and the units of a grid space");
   const size = options.gridSize ?? GRID_SIZE;
@@ -175,6 +155,8 @@ export function buildSceneData(carte, options = {}) {
   const shift = options.paddingShift ?? paddingShift(width, height, size, padding);
   const px = x => shift.x + (x + pad) * size;
   const py = y => shift.y + (y + pad) * size;
+  // A wall's ends are whole pixels; the same point always rounds the same way, so walls that meet still do.
+  const end = (x, y) => [Math.round(px(x)), Math.round(py(y))];
   const ids = new Ids();
 
   const levels = [], walls = [], regions = [];
@@ -194,9 +176,11 @@ export function buildSceneData(carte, options = {}) {
       elevation: { ...band }, background: { src }, textures: { fit: "fill" },
       visibility: { levels: (level.seesThrough ?? []).map(other => byId.get(other).id) },
     });
-    for (const [i, wall] of level.walls.entries()) {
-      walls.push({ _id: ids.make(`levels/${index}/walls/${i}`), c: [px(wall.x1), py(wall.y1), px(wall.x2), py(wall.y2)],
-        levels: [id], ...WALLS[wall.type], ds: 0, dir: 0 });
+    for (const [i, wall] of levelWalls(level).entries()) {
+      walls.push({ _id: ids.make(`levels/${index}/walls/${i}`), c: [...end(wall.x1, wall.y1), ...end(wall.x2, wall.y2)],
+        levels: [id], ...WALLS[wall.type], ds: 0, dir: 0,
+        // The preset's range: two grid spaces, in the scene's distance units, fading in.
+        ...(wall.type === "window" && { threshold: { light: 2 * distance, sight: 2 * distance, attenuation: true } }) });
     }
   }
 
@@ -261,14 +245,139 @@ export function buildSceneData(carte, options = {}) {
   };
 }
 
+/* ------------------------------- version 2 ------------------------------- */
+
+/** A Region name can reach a teleport dialog as markup: what would be read as markup becomes a look-alike character. */
+const plain = text => String(text ?? "").replace(/['`]/g, "’").replace(/"([^"]*)"/g, "“$1”").replace(/"/g, "”")
+  .replace(/&/g, "＆").replace(/</g, "‹").replace(/>/g, "›").trim();
+
+/**
+ * The Scene of a version 2 description. Every document id derives from the Scene's own, so two imports of one archive
+ * share none. Positions go through one transform: `shift + (cell + padding) * size`.
+ */
+function buildSceneDataV2(carte, options) {
+  const { distance, units, images = {} } = options;
+  if (!(distance > 0) || !units) throw new TypeError("buildSceneData needs the distance and the units of a grid space");
+  const size = options.gridSize ?? GRID_SIZE;
+  const padding = options.padding ?? SCENE_PADDING;
+  const names = { ...DEFAULT_NAMES, ...options.names };
+  const movementActions = options.movementActions?.length ? options.movementActions : ["walk"];
+  const { columns, rows, paddingCells: pad } = carte.grid;
+  const width = (columns + 2 * pad) * size, height = (rows + 2 * pad) * size;
+  const shift = options.paddingShift ?? paddingShift(width, height, size, padding);
+  const px = x => shift.x + (x + pad) * size;
+  const py = y => shift.y + (y + pad) * size;
+  const end = (x, y) => [Math.round(px(x)), Math.round(py(y))];
+  const ids = new Ids();
+  const sceneId = options.sceneId ?? ids.make("scene");
+  ids.used.add(sceneId);
+  const make = path => ids.make(`${sceneId}/${path}`);
+  const scaled = cells => round(cells * distance);
+
+  const byId = new Map();
+  for (const [index, level] of carte.levels.entries()) {
+    const band = { bottom: scaled(level.elevation), top: scaled(level.elevation + level.height) };
+    byId.set(level.id, { id: make(`levels/${index}`), band, name: level.label?.trim() || `${names.level} ${level.order}` });
+  }
+
+  const { sourcesEnabled, globalLight, darkness } = carte.environment;
+  const levels = [], walls = [], lights = [], regions = [];
+  for (const [index, level] of carte.levels.entries()) {
+    const { id, band, name } = byId.get(level.id);
+    const src = images[level.id];
+    if (typeof src !== "string" || !src) throw new TypeError(`No uploaded image for the level ${level.id}`);
+    levels.push({ _id: id, name, sort: level.order, elevation: { ...band }, background: { src }, textures: { fit: "fill" },
+      visibility: { levels: level.seesThrough.map(other => byId.get(other).id) } });
+    for (const [i, wall] of levelWalls(level).entries()) {
+      const { rules } = wall;
+      const threshold = sense => Object.hasOwn(rules.distance, sense) ? scaled(rules.distance[sense]) : null;
+      walls.push({ _id: make(`levels/${index}/walls/${i}`), c: [...end(wall.x1, wall.y1), ...end(wall.x2, wall.y2)], levels: [id],
+        door: DOOR_TYPE[wall.type] ?? 0, ds: wall.state ? DOOR_STATE[wall.state] : 0, dir: 0,
+        move: rules.move, sight: rules.sight, light: rules.light, sound: rules.sound,
+        threshold: { light: threshold("light"), sight: threshold("sight"), sound: threshold("sound"), attenuation: rules.attenuation } });
+    }
+    for (const [i, source] of level.lights.entries()) {
+      lights.push({ _id: make(`levels/${index}/lights/${i}`), x: Math.round(px(source.x)), y: Math.round(py(source.y)),
+        elevation: band.bottom, levels: [id], rotation: (source.direction + 270) % 360, walls: true, vision: false,
+        hidden: !sourcesEnabled || !source.enabled,
+        // Without global illumination the players depend on the sources even by day: no range then.
+        config: { dim: scaled(source.dim), bright: scaled(source.bright), color: source.color, alpha: source.alpha, angle: source.angle,
+          ...(globalLight && { darkness: { ...NIGHT_LIGHTS } }) } });
+    }
+  }
+
+  const rectangle = r => ({ type: "rectangle", hole: false, x: px(r.x), y: py(r.y), width: r.width * size, height: r.height * size,
+    anchorX: 0, anchorY: 0, rotation: 0, gridBased: false });
+  const shapesOf = footprint => footprint.polygon
+    ? [{ type: "polygon", hole: false, points: footprint.polygon.flatMap(p => [px(p.x), py(p.y)]), gridBased: false }]
+    : (footprint.cells ? cellRectangles(footprint.cells) : [footprint]).map(rectangle);
+  const counters = {};
+  const nameOf = kind => `${names[kind]} ${counters[kind] = (counters[kind] ?? 0) + 1}`;
+  const region = (path, name, color, shapes, levelIds, band, behaviors = []) => ({ _id: make(`${path}/region`), name, color,
+    shapes, elevation: { ...band }, levels: levelIds, visibility: REGION_VISIBILITY_LAYER, behaviors });
+  const behavior = (path, type, system) => ({ _id: make(`${path}/behavior`), name: "", type, system });
+
+  for (const [index, level] of carte.levels.entries()) {
+    const { id, band } = byId.get(level.id);
+    for (const [i, area] of level.areas.entries()) {
+      if (!COST_AREAS.includes(area.type)) continue;
+      const shapes = cellRectangles(area.cells).map(rectangle);
+      if (!shapes.length) continue;
+      const path = `levels/${index}/areas/${i}`;
+      const difficulties = area.type === "squeeze" ? Object.fromEntries(movementActions.map(action => [action, 2])) : { walk: 2 };
+      regions.push(region(path, nameOf(area.type), COLORS[area.type], shapes, [id], band, [behavior(path, "modifyMovementCost", { difficulties })]));
+    }
+  }
+
+  for (const step of planTransitions(carte)) {
+    const { item } = step, path = `transitions/${step.index}/${step.direction ?? 0}`;
+    if (step.kind === "changeLevel") {
+      const joined = step.levels.map(id => byId.get(id));
+      const band = { bottom: Math.min(...joined.map(l => l.band.bottom)), top: Math.max(...joined.map(l => l.band.top)) };
+      const made = behavior(path, "changeLevel", { movementActions: [] });
+      options.transitionIds?.set(made._id, item.id);
+      regions.push(region(path, nameOf(item.type), COLORS.link, shapesOf(step.source), joined.map(l => l.id), band, [made]));
+      continue;
+    }
+    const drop = item.type === "drop";
+    // A landing is flat at the base of its floor, or Foundry would leave an arriving token high in the floor's band.
+    const landings = step.destinations.map((target, i) => {
+      const to = byId.get(target.level);
+      return region(`${path}/to/${i}`, `${plain(to.name) || names.level} · ${names.landing} ${i + 1}`,
+        drop ? COLORS.dropDestination : COLORS.link, shapesOf(target), [to.id], { bottom: to.band.bottom, top: to.band.bottom });
+    });
+    const from = byId.get(step.source.level);
+    const made = behavior(path, "teleportToken", { destinations: landings.map(l => relativeRegionUuid(l._id)),
+      placement: item.placement, snap: item.snap, choice: item.confirm, revealed: item.reveal });
+    options.transitionIds?.set(made._id, item.id);
+    regions.push(...landings, region(`${path}/from`, nameOf(drop ? "dropSource" : item.type), drop ? COLORS.dropSource : COLORS.link,
+      shapesOf(step.source), [from.id], from.band, [made]));
+  }
+
+  const { start } = carte;
+  const first = start ? carte.levels.find(level => level.id === start.level)
+    : carte.levels.find(level => level.order === 0) ?? carte.levels[0];
+  return {
+    _id: sceneId, name: carte.name.trim(), width, height, padding,
+    grid: { type: SQUARE_GRID, size, distance, units },
+    tokenVision: true,
+    // A map darker than the range's end asked for global illumination at that darkness: Foundry's default covers it.
+    environment: { darknessLevel: darkness, globalLight: { enabled: globalLight,
+      ...(globalLight && darkness <= DAY_GLOBAL_LIGHT.max && { darkness: { ...DAY_GLOBAL_LIGHT } }) } },
+    initialLevel: byId.get(first.id).id,
+    ...(start && { initial: { x: Math.round(px(start.x)), y: Math.round(py(start.y)), scale: 1 } }),
+    levels, walls, lights, regions,
+  };
+}
+
 /** A Region of the same Scene, as a UUID relative to a behavior of another Region: up to the Scene, then the id. */
 export const relativeRegionUuid = regionId => `..${regionId}`;
 export const absoluteRegionUuid = (sceneId, regionId) => `Scene.${sceneId}.Region.${regionId}`;
 
-/** The teleport behaviors of a Scene's data and the Region each one leads to. */
+/** The teleport behaviors of a Scene's data and every Region each one leads to. */
 export function teleportLinks(sceneData) {
   return sceneData.regions.flatMap(region => region.behaviors.filter(b => b.type === "teleportToken").map(b => ({
-    regionId: region._id, behaviorId: b._id, destinationId: b.system.destinations[0].replace(/^\.\./, ""),
+    regionId: region._id, behaviorId: b._id, destinationIds: b.system.destinations.map(uuid => uuid.replace(/^\.\./, "")),
   })));
 }
 

@@ -3,23 +3,22 @@
 // companion. No request leaves the machine.
 // Usage: npm run screenshots -- [--lang=en|fr|es|de|it] [--theme=dark|light] [--out=<directory>]
 // Two ways to get the Foundry:
-//   - by default the script creates the world, starts the server and removes both with the lifecycle tool of
-//     FOUNDRY_TOOL (a portable install at FOUNDRY_HOME, the package linked to this repository);
+//   - by default the script runs a disposable one of its own (tools/foundry-host.mjs, FOUNDRY_HOME, FOUNDRY_PORT and
+//     FOUNDRY_WORK) with a bundled copy of this working tree; the local install is only read;
 //   - with FOUNDRY_ATTACH=1 it joins a disposable world (id starting with "zz-jdr-") that something else started on
 //     FOUNDRY_PORT, with the built module already installed, and leaves that server and world to their owner.
 import assert from "node:assert/strict";
 import { createConnection } from "node:net";
 import { createHmac, randomBytes } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { readFile, mkdir, realpath, lstat, rm, readdir } from "node:fs/promises";
-import { resolve, join, dirname, relative, isAbsolute } from "node:path";
+import { readFile, mkdir } from "node:fs/promises";
+import { resolve, join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import { ACCOUNT_NAME, ARTICLES, ARTICLES_SYNCED_AT, ATLAS_CAMPAIGN_ID, ATLAS_WORLD, ATLAS_WORLD_ID, FOUNDRY_ONLY, HEROES, MACRO, SYNCED_AT,
   articleText, atlas, capabilities, monsterCatalog, monsterResult, overlayDiagnostics, worldVariables } from "./readme-fixtures.mjs";
+import { LOAD_TIMEOUT, browserSignals, createFoundryHost, joinWorld } from "./foundry-host.mjs";
 
 const { values: args } = parseArgs({ options: { lang: { type: "string", default: "en" }, theme: { type: "string", default: "dark" },
   out: { type: "string" } } });
@@ -30,15 +29,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // Light captures go to their own folder so the dark README images are never overwritten.
 const themeDir = args.theme === "light" ? "light" : "";
 const outDir = resolve(args.out ?? join(root, "docs/images", args.lang === "en" ? "" : args.lang, themeDir));
-const home = resolve(process.env.FOUNDRY_HOME ?? "C:/github/FoundryWorkshop/FoundryVTT-Portable-14.365");
-const tool = resolve(process.env.FOUNDRY_TOOL ?? "C:/github/FoundryWorkshop/tools/foundry.mjs");
 const attach = process.env.FOUNDRY_ATTACH === "1";
-const port = Number(process.env.FOUNDRY_PORT ?? (attach ? 30123 : 30000));
+const port = Number(process.env.FOUNDRY_PORT ?? 30123);
 assert(Number.isInteger(port) && port > 0 && port <= 65535);
-const origin = `http://localhost:${port}`;
-const env = { ...process.env, FOUNDRY_HOME: home, FOUNDRY_HOST: "localhost", FOUNDRY_PORT: String(port) };
-const manage = cmd => promisify(execFile)(process.execPath, [tool, ...cmd], { env, windowsHide: true, timeout: 60000, maxBuffer: 1048576 });
-const exists = async path => { try { await lstat(path); return true; } catch (error) { if (error.code === "ENOENT") return false; throw error; } };
+let host, origin = `http://localhost:${port}`;
 const busy = () => new Promise(resolveBusy => {
   const socket = createConnection({ host: "127.0.0.1", port });
   const finish = value => { socket.destroy(); resolveBusy(value); };
@@ -46,22 +40,11 @@ const busy = () => new Promise(resolveBusy => {
   socket.once("error", error => finish(error.code !== "ECONNREFUSED"));
 });
 let worldId = `zz-jdr-readme-${Date.now()}`;
-const worldPath = join(home, "Data/worlds", worldId), modulePath = join(home, "Data/modules/jdr-ninja");
 const status = async () => (await fetch(`${origin}/api/status`, { signal: AbortSignal.timeout(3000) })).json();
-async function removeWorld() {
-  assert(!await busy(), "Foundry must be stopped before cleanup");
-  const parent = await realpath(join(home, "Data/worlds")), target = resolve(parent, worldId), suffix = relative(parent, target);
-  assert(suffix && !suffix.startsWith("..") && !isAbsolute(suffix) && /^zz-jdr-readme-\d+$/.test(worldId));
-  const checkLinks = async path => { const stat = await lstat(path); assert(!stat.isSymbolicLink());
-    if (stat.isDirectory()) for (const file of await readdir(path)) await checkLinks(join(path, file)); };
-  await checkLinks(target);
-  assert.equal(JSON.parse(await readFile(join(target, "world.json"), "utf8")).id, worldId);
-  await rm(target, { recursive: true, maxRetries: 8, retryDelay: 250 });
-}
-
 // The fake JDR Ninja API. Paths, headers and bodies follow the contracts the module validates: ONE account token for every
 // route, and the Atlas routes under /atlas/worlds/{worldId} answering contract version 2.
 const TOKEN = "showcase-account-token";
+const MODULE_VERSION = JSON.parse(await readFile(join(root, "module.json"), "utf8")).version;
 const unexpected = [];
 async function api(route) {
   const request = route.request(), url = new URL(request.url()), path = url.pathname;
@@ -80,7 +63,7 @@ async function api(route) {
   if (path === "/api/foundry/v1/device/token") return send({ status: "approved", token: TOKEN });
   const headers = request.headers();
   if (headers["x-jdr-ninja-client"] !== "foundry-module" || headers.authorization !== `Bearer ${TOKEN}`
-    || !/^0\.7\./.test(headers["x-jdr-ninja-client-version"] ?? "")) {
+    || headers["x-jdr-ninja-client-version"] !== MODULE_VERSION) {
     unexpected.push(`${request.method()} ${path} (credentials)`);
     return send({ contractVersion: 1, status: "error", error: { code: "unauthorized", fieldErrors: [] } }, 401);
   }
@@ -124,7 +107,7 @@ function streamDeckCompanion(ws) {
   });
 }
 
-let browser, page, worldOwned = false, linkOwned = false, startAttempted = false;
+let browser, page;
 const shots = [];
 const app = id => page.locator(`[id="${id}"]`);
 const idle = () => page.evaluate(async () => { await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); });
@@ -172,20 +155,15 @@ try {
     assert(/^zz-jdr-/.test(running.world ?? ""), `The world on port ${port} is not a disposable one (zz-jdr-...): refusing to touch it`);
     worldId = running.world;
   } else {
-    assert(!await busy(), "Port in use: another Foundry is running; leave its owner untouched");
-    assert(!await exists(worldPath));
-    const core = JSON.parse(await readFile(join(home, "app/resources/app/package.json"), "utf8"));
-    assert.equal(core.version.split(".")[0], "14");
-    if (await exists(modulePath)) assert.equal((await realpath(modulePath)).toLowerCase(), (await realpath(root)).toLowerCase(),
-      "Existing jdr-ninja package link belongs to another source");
-    else { await manage(["link", "--kind=module", `--source=${root}`]); linkOwned = true; }
-    await manage(["create", `--world=${worldId}`, "--system=dnd5e", `--title=${ATLAS_WORLD}`]); worldOwned = true;
-    startAttempted = true; await manage(["start", `--world=${worldId}`, "--wait=45"]);
-    assert.equal((await status()).world, worldId);
+    host = await createFoundryHost({ worldId, title: ATLAS_WORLD });
+    origin = host.origin;
+    assert.equal(host.versions.core.split(".")[0], "14");
+    await host.installModule();
+    await host.start();
   }
   await mkdir(outDir, { recursive: true });
 
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, ...browserSignals });
   const context = await browser.newContext({ viewport: { width: 1600, height: 1800 }, deviceScaleFactor: 1,
     locale: LANGUAGES[args.lang], timezoneId: "UTC", colorScheme: args.theme });
   await context.addInitScript(language => {
@@ -207,22 +185,10 @@ try {
   await page.evaluate(url => fetch(url).catch(() => null), probe);
   assert(unexpected.includes(probe), "HTTPS requests are not intercepted; refusing to contact the live site");
   unexpected.splice(unexpected.indexOf(probe), 1);
-  // Foundry 14.369 replaced the join form's `username` text field with a `userId` select; both are handled.
-  await page.locator('#join-game-form [name="username"], #join-game-form [name="userId"]').first().waitFor();
-  await page.evaluate(user => {
-    const form = document.getElementById("join-game-form"), { username, userId, password } = form.elements;
-    if (userId) {
-      const option = [...userId.options].find(entry => entry.textContent.trim() === user);
-      if (!option) throw new Error(`No user named ${user} on the join form`);
-      userId.value = option.value;
-    } else username.value = user;
-    password.value = "";
-    form.querySelector('button[type="submit"]').click();
-  }, "Gamemaster");
-  await page.waitForFunction(() => globalThis.game?.ready === true, null, { timeout: 45000 });
+  await joinWorld(page, origin, "Gamemaster");
   await page.evaluate(async () => { await game.settings.set("core", "moduleConfiguration", { "jdr-ninja": true }); });
   await page.reload();
-  await page.waitForFunction(() => globalThis.game?.ready && game.modules.get("jdr-ninja")?.api?.openConnections, null, { timeout: 45000 });
+  await page.waitForFunction(() => globalThis.game?.ready && game.modules.get("jdr-ninja")?.api?.openConnections, null, { timeout: LOAD_TIMEOUT });
   assert.equal(await page.evaluate(() => game.i18n.lang), args.lang);
   console.log(`Foundry ${await page.evaluate(() => `${game.version}, ${game.system.id} ${game.system.version}, module ${game.modules.get("jdr-ninja").version}`)}`);
   assert.equal(await page.evaluate(() => game.system.id), "dnd5e");
@@ -255,14 +221,14 @@ try {
   const helpers = await build({ write: false, bundle: true, format: "iife", platform: "browser", target: "es2022", absWorkingDir: root,
     stdin: { resolveDir: root, contents: `import { createFoundryAdapter } from "./scripts/atlas/sync/foundry-adapter.js";
 import { journalToArticle } from "./scripts/atlas/lore/index.js";
-import { buildSheetPayload, sheetFingerprint } from "./scripts/atlas/converter.js";
-globalThis.jdrNinjaReadme = { createFoundryAdapter, journalToArticle, buildSheetPayload, sheetFingerprint };` } });
+import { sheetFingerprint } from "./scripts/atlas/converter.js";
+globalThis.jdrNinjaReadme = { createFoundryAdapter, journalToArticle, sheetFingerprint };` } });
   await page.evaluate(helpers.outputFiles[0].text);
   // Atlas, as a GM leaves it after the first import and a few days of use. It is written the way the module writes it: its own
   // adapter makes the folders and the sync state, its own converter gives the fingerprints that the links remember.
   await page.evaluate(async ({ articles, foundryOnly, heroes, worldId, syncedAt, articleSource }) => {
     const articleText = new Function(`return (${articleSource})`)();
-    const { createFoundryAdapter, journalToArticle, buildSheetPayload, sheetFingerprint } = globalThis.jdrNinjaReadme;
+    const { createFoundryAdapter, journalToArticle, sheetFingerprint } = globalThis.jdrNinjaReadme;
     const adapter = createFoundryAdapter();
     const ctx = { journalIdOfEntry: () => null, entryIdOfJournal: () => null, titleOfJournal: () => undefined, includeSecrets: false };
     const fingerprint = (name, content) => journalToArticle({ name, pages: [{ type: "text", name, sort: 0, text: { format: 1, content } }] }, ctx).fingerprint;
@@ -285,7 +251,7 @@ globalThis.jdrNinjaReadme = { createFoundryAdapter, journalToArticle, buildSheet
     for (const hero of heroes.filter(hero => hero.linked)) {
       const actor = game.actors.getName(hero.name);
       const link = foundry.utils.deepClone(actor.getFlag("jdr-ninja", "atlasLink"));
-      link.sheetHash = sheetFingerprint(buildSheetPayload(actor));
+      link.sheetHash = sheetFingerprint(actor);
       await actor.setFlag("jdr-ninja", "atlasLink", link);
     }
   }, { articles: ARTICLES, foundryOnly: FOUNDRY_ONLY, heroes: HEROES, worldId: ATLAS_WORLD_ID, syncedAt: ARTICLES_SYNCED_AT, articleSource: articleText.toString() });
@@ -350,7 +316,10 @@ globalThis.jdrNinjaReadme = { createFoundryAdapter, journalToArticle, buildSheet
   const expectedRows = ARTICLES.filter(article => !article.journal || article.base !== article.version || article.edited).length
     + FOUNDRY_ONLY.length + HEROES.filter(hero => hero.sheet === "stale").length;
   await page.waitForFunction(count => foundry.applications.instances.get("jdr-ninja-atlas-sync").element.querySelectorAll(".jn-todo-row").length === count,
-    expectedRows);
+    expectedRows).catch(async () => {
+    const listed = await app(atlasId).locator(".jn-todo-row").evaluateAll(rows => rows.map(row => `${row.dataset.state}: ${row.dataset.search}`));
+    assert.fail(`${expectedRows} rows to do were expected, ${listed.length} are listed: ${listed.join("; ")}`);
+  });
   // The conflict is settled before « Sync » can run: the GM keeps the version of the site.
   await app(atlasId).locator('.jn-todo-row[data-state="both"] [data-control="rowAction"]').selectOption("keepSite");
   await app(atlasId).locator("footer.jn-footer button.bright:not([disabled])").waitFor();
@@ -437,11 +406,8 @@ globalThis.jdrNinjaReadme = { createFoundryAdapter, journalToArticle, buildSheet
   const cleanup = async (name, action) => { try { await action(); }
     catch (error) { process.exitCode = 1; console.error(`Cleanup failed (${name}): ${error.message}`); } };
   if (browser) await cleanup("close browser", () => browser.close());
-  if (startAttempted) await cleanup("stop Foundry", async () => { if (await busy()) {
-    assert.equal((await status()).world, worldId, "Shared server ownership changed"); await manage(["stop", "--wait=20"]);
-  } assert(!await busy()); });
-  if (worldOwned) await cleanup("remove disposable world", removeWorld);
-  if (linkOwned) await cleanup("unlink package", async () => { assert(!await busy());
-    assert.equal((await realpath(modulePath)).toLowerCase(), (await realpath(root)).toLowerCase());
-    await manage(["unlink", "--kind=module", "--id=jdr-ninja"]); });
+  if (host) {
+    const steps = await host.close();
+    if (steps.some(step => step.status === "failed")) process.exitCode = 1;
+  }
 }

@@ -542,7 +542,7 @@ test("the Stream Deck pill follows the bridge without a new render, and closing 
 });
 
 /** A window for a signed-in GM whose every feature works: the resting state of the first mock (C1). */
-const workingWindow = async ({ values = {}, account = { ok: true, label: "Miguel", allowed: true }, atlas = true, todo = 0 } = {}) => {
+const workingWindow = async ({ values = {}, account = { ok: true, label: "Alice", allowed: true }, atlas = true, todo = 0 } = {}) => {
   game.settings = fixtureSettings({ streamDeckEnabled: true, overlayEnabled: true, creaturesEnabled: true, atlasEnabled: true, atlasWorldId: "world-1", ...values });
   creatureClient.access = { allowed: true, entitled: true };
   streamDeckBridge.state = "ready";
@@ -579,7 +579,7 @@ test("Connections shows each connection once: the account on one line with no ca
       // No card and no box: the account is a section with a rule under it, the rows are a list with a rule between them.
       assert(!html.includes("jn-card") && !html.includes("<fieldset") && !html.includes("<legend") && !html.includes('class="badge'), language);
       assert(html.includes('<section class="jn-banner jn-account" role="group" aria-labelledby="jdr-ninja-account-name" data-state="verified">'));
-      assert(html.includes('<h3 id="jdr-ninja-account-name" data-connection-label="account">Miguel</h3>'));
+      assert(html.includes('<h3 id="jdr-ninja-account-name" data-connection-label="account">Alice</h3>'));
       assert(html.includes('<ul class="jn-rows jn-features">'));
       assert.deepEqual([...html.matchAll(/data-feature="([\w-]+)"/g)].map(match => match[1]), ["stream-deck", "overlay", "creatures", "atlas"]);
       for (const service of ["stream-deck", "overlay", "creatures", "atlas"]) {
@@ -688,7 +688,7 @@ test("the account line: the working state is « Actif », and changing account a
       installLocale(copy);
       const html = render(await (await workingWindow())._prepareContext());
       const text = textOf(html);
-      assert(text.includes("Miguel Compte JDR Ninja · ce navigateur Actif"), text.slice(0, 200));
+      assert(text.includes("Alice Compte JDR Ninja · ce navigateur Actif"), text.slice(0, 200));
       // The five lines of the resting state all say « Actif »; nothing says Prêt, Disponible or Connecté.
       assert.equal(count(html, />Actif<\/span>/g), 5);
       for (const word of ["Prêt", "Disponible", "Connecté", "Compte requis"]) assert(!text.includes(word), word);

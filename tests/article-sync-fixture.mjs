@@ -47,7 +47,7 @@ export function createSite() {
   const next = (name) => { site.calls.push(name); if (site.failNext?.name === name) { const f = site.failNext; site.failNext = null; return reply(f.status, f.body ?? {}, { http: f.http }); } return null; };
 
   const api = {
-    async whoami() { return reply("OK", { account: { displayName: "Miguel" } }); },
+    async whoami() { return reply("OK", { account: { displayName: "Alice" } }); },
     async worlds() { return reply("OK", { items: [{ id: WORLD, title: "Althar", slug: "althar", canSync: true, articleCount: site.articles.size }] }); },
     async manifest({ cursor, includeSecrets = false } = {}) {
       const early = next("manifest"); if (early) return early;
@@ -57,7 +57,7 @@ export function createSite() {
       for (const a of site.articles.values()) {
         if (a.changedAt <= since) continue;
         const inc = site.included(a, includeSecrets);
-        items.push({ id: a.id, title: a.title, slug: a.slug, entryType: a.entryType, access: a.access, parentId: null, rowVersion: a.rowVersion, updatedAtUtc: a.updatedAtUtc, lastEditedBy: "Miguel", included: inc });
+        items.push({ id: a.id, title: a.title, slug: a.slug, entryType: a.entryType, access: a.access, parentId: null, rowVersion: a.rowVersion, updatedAtUtc: a.updatedAtUtc, lastEditedBy: "Alice", included: inc });
       }
       if (cursor) for (const t of site.tombstones) if (t.at > since) items.push({ id: t.id, deleted: true });
       const live = [...site.articles.values()];

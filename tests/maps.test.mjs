@@ -82,12 +82,51 @@ test("every wall type maps to its blocking rules, on the level it belongs to, at
   assert.deepEqual(secret.c, [1600, 600, 1700, 600]);
   assert.deepEqual(rules(secret), { door: 2, ds: 0, move: 20, sight: 20, light: 20, sound: 20 }, "a closed secret door");
   assert.deepEqual(window.c, [700, 800, 700, 1000]);
-  assert.deepEqual(rules(window), { door: 0, ds: 0, move: 20, sight: 0, light: 0, sound: 20 }, "blocks movement and sound only");
+  assert.deepEqual(rules(window), { door: 0, ds: 0, move: 20, sight: 30, light: 30, sound: 20 }, "sight and light pass by proximity");
+  assert.deepEqual(window.threshold, { light: 10, sight: 10, attenuation: true }, "two grid spaces of 5 ft");
+  const metricWindow = build({ distance: 1.5, units: "m" }).walls.find(wall => wall._id === window._id);
+  assert.deepEqual(metricWindow.threshold, { light: 3, sight: 3, attenuation: true }, "two grid spaces of 1.5 m");
+  for (const other of [plain, door, secret, railing]) assert.equal(other.threshold, undefined);
   assert.deepEqual(railing.c, [700, 1000, 700, 1200]);
   assert.deepEqual(rules(railing), { door: 0, ds: 0, move: 20, sight: 0, light: 0, sound: 0 }, "blocks movement only");
   assert.deepEqual(walls(sub).map(wall => wall.c), [[900, 800, 1900, 800]]);
   assert.deepEqual(walls(upper).map(wall => wall.c), [[1100, 1000, 1100, 1500]]);
   for (const wall of data.walls) { assert(wall.c.every(Number.isInteger)); assert.equal(wall.dir, 0); }
+});
+
+test("a level's drawn walls take the place of its walls, at whole pixels, and walls that meet still do", () => {
+  const carte = carteFixture();
+  carte.levels[2].drawnWalls = [
+    { x1: 4, y1: 4, x2: 4, y2: 5.7, type: "wall" },
+    { x1: 4, y1: 5.7, x2: 4.3, y2: 6, type: "wall" },
+    { x1: 4.3, y1: 6, x2: 5.2525, y2: 6, type: "railing" },
+  ];
+  validateDescription(carte);
+  const data = build({}, carte);
+  const upper = data.walls.filter(wall => wall.levels[0] === data.levels[2]._id);
+  assert.deepEqual(upper.map(wall => wall.c), [[1100, 1000, 1100, 1170], [1100, 1170, 1130, 1200], [1130, 1200, 1225, 1200]]);
+  for (const wall of data.walls) assert(wall.c.every(Number.isInteger));
+  assert.equal(data.walls.length, 9);
+  assert.equal(summarize(carte).walls, 9, "the window counts the walls it will create");
+});
+
+test("a malformed list of drawn walls is refused like any other", () => {
+  const rejects = change => {
+    const carte = carteFixture();
+    carte.levels[1].drawnWalls = [{ x1: 0, y1: 0, x2: 1.5, y2: 0.5, type: "wall" }];
+    validateDescription(carte);
+    change(carte.levels[1]);
+    assert.throws(() => validateDescription(carte),
+      failsWith("badDescription", error => error.details.detail.startsWith("levels[1].drawnWalls")));
+  };
+  rejects(level => { level.drawnWalls = null; });
+  rejects(level => { level.drawnWalls = {}; });
+  rejects(level => { level.drawnWalls[0].x1 = NaN; });
+  rejects(level => { level.drawnWalls[0].x2 = "1"; });
+  rejects(level => { level.drawnWalls[0].y2 = 99; });
+  rejects(level => { level.drawnWalls[0].x1 = -2.5; });
+  rejects(level => { level.drawnWalls[0].x2 = 0; level.drawnWalls[0].y2 = 0; });
+  rejects(level => { level.drawnWalls[0].type = "portcullis"; });
 });
 
 test("a two-level link is one region on both levels with the level change behavior", () => {
@@ -149,7 +188,7 @@ test("a drop is a landing region on the lower level and a teleporting region abo
   assert.equal(relativeRegionUuid(landing._id), `..${landing._id}`);
   assert.equal(absoluteRegionUuid("SceneId", landing._id), `Scene.SceneId.Region.${landing._id}`);
   assert.equal(teleport.system.placement, "relative");
-  assert.deepEqual(teleportLinks(data), [{ regionId: source._id, behaviorId: teleport._id, destinationId: landing._id }]);
+  assert.deepEqual(teleportLinks(data), [{ regionId: source._id, behaviorId: teleport._id, destinationIds: [landing._id] }]);
 });
 
 test("a drop's landing is flat at the base of the level below, whatever its elevation or the units; the region above keeps its whole floor", () => {
@@ -254,7 +293,8 @@ test("a description that is not a version 1 map, or is malformed, is refused wit
     failsWith(code, error => detail === undefined || error.details.detail === detail), `${code} ${detail}`);
   rejects(null, "unsupportedFormat"); rejects([], "unsupportedFormat");
   rejects(mutate(c => { c.format = "other"; }), "unsupportedFormat");
-  rejects(mutate(c => { c.version = 2; }), "unsupportedVersion");
+  rejects(mutate(c => { c.version = 3; }), "unsupportedVersion");
+  rejects(mutate(c => { c.version = "2"; }), "unsupportedVersion");
   rejects(mutate(c => { delete c.version; }), "unsupportedVersion");
   rejects(mutate(c => { delete c.grid; }), "badDescription", "grid.columns");
   rejects(mutate(c => { c.grid.paddingCells = -1; }), "badDescription", "grid.paddingCells");
@@ -349,7 +389,7 @@ test("an image the description names but the archive lacks is refused, naming th
 test("another format or version is refused before any image is read", async () => {
   const carte = carteFixture();
   await assert.rejects(readMapArchive(archiveFixture({ ...carte, format: "something-else" })), failsWith("unsupportedFormat"));
-  await assert.rejects(readMapArchive(archiveFixture({ ...carte, version: 2 })), failsWith("unsupportedVersion", error => error.details.version === "2"));
+  await assert.rejects(readMapArchive(archiveFixture({ ...carte, version: 3 })), failsWith("unsupportedVersion", error => error.details.version === "3"));
   await assert.rejects(readMapArchive(archiveFixture(carte, { description: utf8("{not json") })), failsWith("badDescription"));
   await assert.rejects(readMapArchive(archiveFixture(carte, { description: utf8("[]") })), failsWith("unsupportedFormat"));
   const bom = Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8(JSON.stringify(carte))]);
@@ -553,18 +593,26 @@ const SCENE_ID = "SceneIdSceneId12";
 let worlds = 0;
 /** A Region collection of the created Scene, the way Foundry exposes it: regions by id, each with its behaviors by id. */
 function fakeScene(data, calls) {
-  const regions = new Map(data.regions.map(region => {
-    const behaviors = new Map(region.behaviors.map(source => [source._id, {
-      id: source._id, system: { destinations: new Set(source.system.destinations ?? []) },
+  const behaviorOf = source => {
+    const behavior = { id: source._id, system: { destinations: new Set(source.system.destinations ?? []) },
       async update(changes) {
         if (calls.failUpdate) throw new Error("denied");
         calls.updates.push([source._id, changes]);
+        behavior.system.destinations = new Set(changes["system.destinations"]);
       },
-    }]));
-    return [region._id, { id: region._id, documentName: "Region", behaviors,
-      async createEmbeddedDocuments(type, documents, options) { calls.embedded.push([region._id, type, documents, options]); } }];
+    };
+    return behavior;
+  };
+  const scene = { id: data._id, name: data.name };
+  scene.regions = new Map(data.regions.map(region => {
+    const behaviors = new Map(region.behaviors.map(source => [source._id, behaviorOf(source)]));
+    return [region._id, { id: region._id, documentName: "Region", parent: scene, behaviors,
+      async createEmbeddedDocuments(type, documents, options) {
+        calls.embedded.push([region._id, type, documents, options]);
+        for (const source of documents) behaviors.set(source._id, behaviorOf(source));
+      } }];
   }));
-  return { id: data._id, name: data.name, regions };
+  return scene;
 }
 /** The Foundry services of an import, recorded: the user, the file picker, the Scene class and the square grid. */
 function services({ gm = true, upload = true, browse = true, units = "ft", existing = new Set(), present = {}, failBrowse = "",
@@ -753,21 +801,27 @@ test("a teleport destination that does not resolve is rewritten as an absolute U
   const data = build({ sceneId: SCENE_ID });
   const [link] = teleportLinks(data);
   const behaviorOf = scene => scene.regions.get(link.regionId).behaviors.get(link.behaviorId);
-  const absolute = absoluteRegionUuid(SCENE_ID, link.destinationId);
+  const [destinationId] = link.destinationIds;
+  const absolute = absoluteRegionUuid(SCENE_ID, destinationId);
   const make = () => { const calls = { updates: [], embedded: [] }; return { calls, scene: fakeScene(data, calls) }; };
   const withResolver = resolve => ({ resolve });
+  /** Only an absolute UUID resolves: what was written relative has to be rewritten. */
+  const absoluteOnly = of => uuid => uuid.startsWith("Scene.") ? of().regions.get(uuid.split(".").at(-1)) : null;
 
   let { calls, scene } = make();
   assert.deepEqual(await ensureTeleports(scene, data, withResolver(uuid => scene.regions.get(uuid.slice(2)))), []);
   assert.deepEqual(calls.updates, [], "a destination that resolves is left alone");
 
   ({ calls, scene } = make());
-  assert.deepEqual(await ensureTeleports(scene, data, withResolver(() => null)), []);
+  assert.deepEqual(await ensureTeleports(scene, data, withResolver(absoluteOnly(() => scene))), []);
   assert.deepEqual(calls.updates, [[link.behaviorId, { "system.destinations": [absolute] }]]);
 
   ({ calls, scene } = make());
+  assert.deepEqual(await ensureTeleports(scene, data, withResolver(() => null)), [link.behaviorId], "a rewrite is read back");
+
+  ({ calls, scene } = make());
   scene.regions.get(link.regionId).behaviors.delete(link.behaviorId);
-  assert.deepEqual(await ensureTeleports(scene, data, withResolver(() => null)), []);
+  assert.deepEqual(await ensureTeleports(scene, data, withResolver(absoluteOnly(() => scene))), []);
   const [[regionId, type, documents, options]] = calls.embedded;
   assert.deepEqual([regionId, type, options], [link.regionId, "RegionBehavior", { keepId: true }]);
   assert.equal(documents[0]._id, link.behaviorId); assert.equal(documents[0].type, "teleportToken");
@@ -784,7 +838,7 @@ test("a teleport destination that does not resolve is rewritten as an absolute U
 
 test("an unresolved teleport is repaired after the import, and only one that cannot be repaired is a warning", async () => {
   const repaired = services();
-  repaired.resolve = () => null;
+  repaired.resolve = uuid => uuid.startsWith("Scene.") ? repaired.calls.scene.regions.get(uuid.split(".").at(-1)) : null;
   assert.deepEqual((await importMap(await archiveOf(), { folder: FOLDER }, repaired)).warnings, []);
   assert.equal(repaired.calls.updates.length, 1);
   const refused = services({ failUpdate: true });
