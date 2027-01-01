@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DAY_STATES, activeAt, clip, darknessRange, darknessSteps, emits, indoorCells, mapPlaces, roomCells, voidCells }
+import { DAY_STATES, activeAt, clip, darknessRange, darknessSteps, emits, hallSpots, indoorCells, mapPlaces, roomCells, voidCells }
   from "../tools/maps-e2e-places.mjs";
 
 const SIZE = 100;
@@ -145,4 +145,17 @@ test("a large token is judged on the walls through it, and a free place is looke
   assert.equal(places.onMap({ ...rect, x: 700 }), false);
   const found = places.freePlace([350, 150], 2, walls);
   assert(found.x + found.width <= 400, `same side: ${found.x}`);
+});
+
+test("the hall check stands in a void and beside it, never across a wall, and skips a map with no void", () => {
+  const level = (id, elevation, extra = {}) => ({ id, elevation, seesThrough: [], voids: [], walls: [], ...extra });
+  const carte = (walls = [], voids = [{ y: 2, spans: [{ x: 2, length: 2 }] }]) => ({ grid,
+    levels: [level("L0", 0, { walls }), level("L1", 4, { seesThrough: ["L0"], voids })] });
+  assert.deepEqual(hallSpots(carte()), { upper: 1, lower: 0, hall: [2, 2], rail: [2, 1] });
+  // A wall below along the north side of that cell: the next side is taken.
+  assert.deepEqual(hallSpots(carte([{ type: "wall", x1: 1, y1: 2, x2: 4, y2: 2 }])).rail, [2, 3]);
+  assert.equal(hallSpots(carte([], [])), null);
+  const closed = carte();
+  closed.levels[1].seesThrough = [];
+  assert.equal(hallSpots(closed), null);
 });

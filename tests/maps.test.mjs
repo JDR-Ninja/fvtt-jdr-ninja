@@ -39,12 +39,14 @@ test("the scene carries the scale, the vision settings and the first level to sh
   assert.equal(data.tokenVision, true);
   assert.equal(data.environment.globalLight.enabled, true);
   assert.deepEqual(data.levels.map(level => [level.name, level.sort]), [["Sous-sol", -1], ["Rez-de-chaussée", 0], ["Étage", 1]]);
-  assert.deepEqual(data.levels.map(level => level.background.src), [IMAGES["L-1"], IMAGES.L0, IMAGES.L1]);
+  // The upper floor sees through onto the ground floor: its image is a Tile instead (see the open storey tests).
+  assert.deepEqual(data.levels.map(level => level.background.src), [IMAGES["L-1"], IMAGES.L0, null]);
+  assert.deepEqual(data.tiles.map(tile => tile.texture.src), [IMAGES.L1]);
   assert(data.levels.every(level => level.textures.fit === "fill"));
   assert.equal(data.initialLevel, data.levels[1]._id, "the level of order 0");
   const carte = carteFixture(); carte.levels[1].order = 5;
   assert.equal(build({}, carte).initialLevel, build({}, carte).levels[0]._id, "else the first level");
-  assert.equal(Object.hasOwn(data, "tokens") || Object.hasOwn(data, "tiles") || Object.hasOwn(data, "flags"), false, "no tokens, tiles or flags");
+  assert.equal(Object.hasOwn(data, "tokens") || Object.hasOwn(data, "flags"), false, "no tokens or flags");
 });
 
 test("each level's elevation band follows its order and height in the world's distance units", () => {
@@ -65,7 +67,8 @@ test("the scale follows the world's system: metres for m, feet for anything else
 
 test("a void's levels are the ones its level sees through", () => {
   const data = build();
-  assert.deepEqual(data.levels.map(level => level.visibility.levels), [[], [], [data.levels[1]._id]]);
+  // Both ways: a level shows another's tokens only if it lists it.
+  assert.deepEqual(data.levels.map(level => level.visibility.levels), [[], [data.levels[2]._id], [data.levels[1]._id]]);
 });
 
 test("every wall type maps to its blocking rules, on the level it belongs to, at the shifted position", () => {
@@ -165,7 +168,7 @@ test("water and ice cost double to walk, a squeeze doubles every action, lava an
   assert.deepEqual(cost(squeeze), [["modifyMovementCost", { walk: 2, fly: 2, swim: 2, burrow: 2 }]]);
   assert.deepEqual(squeeze.levels, [upper._id]); assert.deepEqual(squeeze.elevation, { bottom: 20, top: 40 });
   assert.equal(data.regions.some(region => /lava|pit/i.test(region.name)), false);
-  assert.equal(data.regions.length, 7, "two links, three difficult grounds and the two regions of a drop");
+  assert.equal(data.regions.length, 8, "two links, three difficult grounds, the two regions of a drop and the floor under the upper level");
 });
 
 test("a drop is a landing region on the lower level and a teleporting region above that leads to it", () => {
@@ -233,7 +236,7 @@ test("thousands of walls get distinct ids", () => {
 
 test("region and level names are the localized ones, numbered per kind; an unknown link kind gets the generic name", () => {
   const names = { scene: "Carte", level: "Niveau", link: "Passage", stairs: "Escalier", lift: "Monte-charge", water: "Eau",
-    ice: "Glace", squeeze: "Passage étroit", dropSource: "Chute", dropDestination: "Arrivée" };
+    ice: "Glace", squeeze: "Passage étroit", dropSource: "Chute", dropDestination: "Arrivée", floor: "Plancher" };
   const carte = carteFixture();
   delete carte.name; delete carte.levels[1].label;
   carte.links.push({ type: "stairs", levels: ["L0", "L1"], cells: [{ x: 9, y: 9 }] }, { type: "constructor", levels: ["L0", "L1"], cells: [{ x: 1, y: 1 }] });
@@ -241,7 +244,7 @@ test("region and level names are the localized ones, numbered per kind; an unkno
   assert.equal(data.name, "Carte");
   assert.equal(data.levels[1].name, "Niveau 0");
   assert.deepEqual(data.regions.map(region => region.name),
-    ["Escalier 1", "Monte-charge 1", "Escalier 2", "Passage 1", "Glace 1", "Eau 1", "Passage étroit 1", "Arrivée 1", "Chute 1"]);
+    ["Escalier 1", "Monte-charge 1", "Escalier 2", "Passage 1", "Glace 1", "Eau 1", "Passage étroit 1", "Arrivée 1", "Chute 1", "Plancher 1"]);
   assert.deepEqual(build().regions.map(region => region.name).slice(0, 2), ["Stairs 1", "Lift 1"], "English fallback names");
 });
 
@@ -587,6 +590,100 @@ test("the description and image checks apply to deflated entries too", async () 
     [name, name === "carte.json" ? bom : bytes, options])))).carte.version, 1, "a byte order mark is tolerated");
 });
 
+/* -------------------------------- open storeys --------------------------------- */
+
+/** The fixture without its links and drop, every level seeing what `sees` gives it, with a void on each upper level. */
+function storeys(sees, voids = { L0: [{ y: 3, spans: [{ x: 5, length: 2 }] }], L1: [{ y: 3, spans: [{ x: 5, length: 2 }] }] }) {
+  const carte = carteFixture();
+  delete carte.links; delete carte.drops;
+  for (const level of carte.levels) Object.assign(level, { areas: [], seesThrough: sees[level.id] ?? [], voids: voids[level.id] ?? [] });
+  return carte;
+}
+const floorsOf = data => data.regions.filter(region => region.behaviors.some(behavior => behavior.type === "defineSurface"));
+
+test("without seesThrough nothing is added or changed, voids or not", () => {
+  const data = build({}, storeys({}));
+  assert.deepEqual(data, build({}, storeys({}, {})), "voids alone change nothing");
+  assert.equal(Object.hasOwn(data, "tiles"), false);
+  assert.deepEqual(data.regions, []);
+  assert.deepEqual(data.levels.map(level => [level.background.src, level.visibility.levels]),
+    [[IMAGES["L-1"], []], [IMAGES.L0, []], [IMAGES.L1, []]]);
+});
+
+test("a hall and its gallery see each other, the gallery's image is a locked Tile and a floor parts them", () => {
+  const data = build({}, storeys({ L1: ["L0"] }));
+  const [cellar, hall, gallery] = data.levels;
+  assert.deepEqual([cellar.visibility.levels, hall.visibility.levels, gallery.visibility.levels], [[], [gallery._id], [hall._id]]);
+  assert.deepEqual([cellar.background.src, hall.background.src, gallery.background.src], [IMAGES["L-1"], IMAGES.L0, null]);
+  assert.equal(data.tiles.length, 1);
+  const [{ _id, ...tile }] = data.tiles;
+  assert.match(_id, /^[A-Za-z0-9]{16}$/);
+  assert.deepEqual(tile, { texture: { src: IMAGES.L1, fit: "fill" }, x: 1500, y: 1150, width: 2000, height: 1500, elevation: 20,
+    levels: [gallery._id], sort: -1, locked: true, restrictions: { light: true, weather: true } });
+  const [floor, ...others] = floorsOf(data);
+  assert.equal(others.length, 0, "the cellar is linked to nothing: no floor under the hall");
+  assert.equal(floor.name, "Floor 1");
+  assert.equal(floor.visibility, 0);
+  assert.deepEqual(floor.levels, [hall._id, gallery._id]);
+  assert.deepEqual(floor.elevation, { bottom: 10, top: 10 }, "halfway up the hall");
+  // The whole scene rectangle, padding cells in, less the gallery's void.
+  assert.deepEqual(floor.shapes.map(({ hole, x, y, width, height }) => [hole, x, y, width, height]),
+    [[false, 500, 400, 2000, 1500], [true, 1200, 900, 200, 100]]);
+  assert.deepEqual(floor.behaviors.map(({ type, system }) => [type, system]), [["defineSurface", { placement: "bottom", light: true,
+    sight: true, sound: true, move: false, occlusion: false, exposure: false, culling: false }]]);
+});
+
+test("a void chain over three levels: a floor per storey, every linked level listed, and the middle image seen from the top", () => {
+  const data = build({}, storeys({ L0: ["L-1"], L1: ["L0", "L-1"] }));
+  const [cellar, hall, top] = data.levels.map(level => level._id);
+  assert.deepEqual(data.levels.map(level => level.visibility.levels), [[hall, top], [cellar, top], [hall, cellar]]);
+  assert.deepEqual(data.tiles.map(tile => [tile.texture.src, tile.elevation, tile.levels]),
+    [[IMAGES.L0, 0, [hall, top]], [IMAGES.L1, 20, [top]]]);
+  assert.deepEqual(floorsOf(data).map(floor => [floor.name, floor.elevation.bottom, floor.levels]),
+    [["Floor 1", -10, [cellar, hall, top]], ["Floor 2", 10, [cellar, hall, top]]]);
+});
+
+test("seesThrough that skips a level puts the floors of both storeys on the two linked levels only", () => {
+  const data = build({}, storeys({ L1: ["L-1"] }));
+  const [cellar, hall, top] = data.levels.map(level => level._id);
+  assert.deepEqual(data.levels.map(level => level.visibility.levels), [[top], [], [cellar]]);
+  assert.deepEqual(data.tiles.map(tile => tile.levels), [[top]]);
+  assert.equal(data.levels[1].background.src, IMAGES.L0);
+  assert.deepEqual(floorsOf(data).map(floor => [floor.elevation.bottom, floor.levels, floor.shapes.filter(shape => shape.hole).length]),
+    [[-10, [cellar, top], 1], [10, [cellar, top], 1]]);
+  assert.notEqual(hall, top);
+});
+
+test("a void over part of a gallery is one hole per rectangle, and the ids are stable and unique", () => {
+  const voids = { L1: [{ y: 2, spans: [{ x: 2, length: 1 }, { x: 6, length: 3 }] }, { y: 3, spans: [{ x: 6, length: 3 }] }] };
+  const data = build({}, storeys({ L1: ["L0"] }, voids));
+  assert.deepEqual(floorsOf(data)[0].shapes.slice(1).map(({ hole, x, y, width, height }) => [hole, x, y, width, height]),
+    [[true, 900, 800, 100, 100], [true, 1300, 800, 300, 200]]);
+  assert.deepEqual(build({}, storeys({ L1: ["L0"] }, voids)), data);
+  const all = [...data.levels, ...data.walls, ...data.tiles, ...data.regions, ...data.regions.flatMap(region => region.behaviors)];
+  assert.equal(new Set(all.map(document => document._id)).size, all.length);
+  // The same level seeing the same one leaves the walls and the other documents as they were.
+  assert.deepEqual(data.walls, build({}, storeys({}, {})).walls);
+});
+
+test("a gallery with a null background still gets a thumbnail when the canvas can draw one", async () => {
+  const carte = storeys({ L1: ["L0"] });
+  carte.levels[2].order = 0; carte.levels[1].order = 1;
+  for (const [ready, thumb, expected] of [[true, undefined, ["thumbnail"]], [false, undefined, []], [true, "kept.webp", []]]) {
+    const s = services(), drawn = [];
+    const create = s.Scene.create;
+    s.Scene.create = async (...args) => Object.assign(await create(...args), { thumb,
+      async createThumbnail() { return { thumb: "data:image/webp;base64,AA" }; }, async update() { drawn.push("thumbnail"); } });
+    s.canvas = { ready };
+    await importMap(await readMapArchive(archiveFixture(carte)), { folder: FOLDER }, s);
+    assert.deepEqual(drawn, expected);
+  }
+  const s = services(), create = s.Scene.create;
+  s.canvas = { ready: true };
+  s.Scene.create = async (...args) => Object.assign(await create(...args), { async createThumbnail() { throw new Error("no renderer"); } });
+  assert.equal((await importMap(await readMapArchive(archiveFixture(carte)), { folder: FOLDER }, s)).scene.id, SCENE_ID, "the import succeeds all the same");
+});
+
 /* ---------------------------------- the import --------------------------------- */
 
 const SCENE_ID = "SceneIdSceneId12";
@@ -667,7 +764,8 @@ test("an import creates the folder, uploads each image and creates the scene wit
   const { data, options } = s.calls.created[0];
   assert.equal(options.keepId, true);
   assert.equal(data._id, SCENE_ID);
-  assert.deepEqual(data.levels.map(level => level.background.src), ["carte-sous-sol-1.webp", "carte-rez-de-chaussee.webp", "carte-etage-1.webp"].map(name => `${FOLDER}/${name}`));
+  const images = result => [...result.levels.map(level => level.background.src).filter(Boolean), ...result.tiles.map(tile => tile.texture.src)];
+  assert.deepEqual(images(data), ["carte-sous-sol-1.webp", "carte-rez-de-chaussee.webp", "carte-etage-1.webp"].map(name => `${FOLDER}/${name}`));
   assert.deepEqual(s.calls.grid, { size: 100, distance: 5, units: "ft" });
   assert.deepEqual(s.calls.dimensions, [2000, 1500, 0.25], "Foundry's own grid computes the shift");
   assert.deepEqual(data.walls.find(wall => wall.door === 1).c, [1500, 600, 1600, 600], "from the shift it returned");
@@ -677,7 +775,7 @@ test("an import creates the folder, uploads each image and creates the scene wit
     { step: "upload", current: 2, total: 3, file: "carte-rez-de-chaussee.webp" }, { step: "upload", current: 3, total: 3, file: "carte-etage-1.webp" }, { step: "scene" }]);
   assert.equal(result.scene.id, SCENE_ID);
   assert.equal(result.folder, FOLDER);
-  assert.deepEqual(result.uploaded, data.levels.map(level => level.background.src));
+  assert.deepEqual(result.uploaded, images(data));
   assert.deepEqual(result.warnings, []);
   assert.deepEqual(s.calls.updates, [], "the teleport destination resolves as written");
   assert.deepEqual(s.calls.embedded, []);
@@ -744,7 +842,8 @@ test("an image never takes the name of a file the folder already holds: the serv
   const held = new Set(taken.map(name => name.toLowerCase()));
   assert(sent.every(name => !held.has(name.toLowerCase())), "no upload can replace an existing file");
   assert(s.calls.order.lastIndexOf("browse") < s.calls.order.indexOf("upload"), "the folder is read before anything is sent");
-  assert.deepEqual(s.calls.created[0].data.levels.map(level => level.background.src), sent.map(name => `${FOLDER}/${name}`),
+  const { levels, tiles } = s.calls.created[0].data;
+  assert.deepEqual([levels[0].background.src, levels[1].background.src, tiles[0].texture.src], sent.map(name => `${FOLDER}/${name}`),
     "each level points at the file it was sent as");
   assert.deepEqual(result.uploaded, sent.map(name => `${FOLDER}/${name}`));
   assert.deepEqual(progress.filter(state => state.step === "upload").map(state => state.file), sent);

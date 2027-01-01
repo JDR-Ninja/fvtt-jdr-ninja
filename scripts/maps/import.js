@@ -5,7 +5,7 @@ import { GRID_SIZE, SCENE_PADDING, absoluteRegionUuid, buildSceneData, normalize
 
 /** Files go to the world's user data, the same source the file picker browses first. */
 export const DATA_SOURCE = "data";
-const REGION_NAMES = ["scene", "level", "link", "stairs", "ladder", "lift", "hatch", "ramp", "water", "ice", "squeeze", "dropSource", "dropDestination", "passage", "portal", "landing"];
+const REGION_NAMES = ["scene", "level", "link", "stairs", "ladder", "lift", "hatch", "ramp", "water", "ice", "squeeze", "dropSource", "dropDestination", "passage", "portal", "landing", "floor"];
 const locks = new Set();
 
 /** The localized names a Region or Level gets (`JDRNINJA.maps.region.<name>`). */
@@ -82,12 +82,13 @@ export async function ensureFolder(files, folder, source = DATA_SOURCE) {
 
 /**
  * The Foundry services the import uses, resolved when it runs. Tests pass their own.
- * @returns {{ game: object, files: object, Scene: object, SquareGrid: Function, config: object, randomID: Function, resolve: Function }}
+ * @returns {{ game: object, files: object, Scene: object, SquareGrid: Function, config: object, canvas: object, randomID: Function,
+ *   resolve: Function }}
  */
 export function foundryServices() {
   return {
     game, files: foundry.applications.apps.FilePicker.implementation, Scene: CONFIG.Scene.documentClass,
-    SquareGrid: foundry.grid.SquareGrid, config: CONFIG, randomID: () => foundry.utils.randomID(16),
+    SquareGrid: foundry.grid.SquareGrid, config: CONFIG, canvas: globalThis.canvas, randomID: () => foundry.utils.randomID(16),
     resolve: (uuid, relative) => (foundry.utils.fromUuidSync ?? globalThis.fromUuidSync)(uuid, { relative }),
   };
 }
@@ -144,6 +145,7 @@ export function missingFromScene(scene, data) {
   if (!holds(scene.levels, data.levels)) problems.push("levels");
   if (!holds(scene.walls, data.walls)) problems.push("walls");
   if (!holds(scene.lights, data.lights)) problems.push("lights");
+  if (data.tiles && !holds(scene.tiles, data.tiles)) problems.push("tiles");
   if (!data.regions.every(region => {
     const created = scene.regions.get(region._id);
     return created && holds(created.behaviors, region.behaviors);
@@ -171,6 +173,19 @@ async function assertComplete(scene, data, failed, transitionIds, { i18n }, deta
   if (!problems.length) return;
   const deleted = await Promise.resolve().then(() => scene.delete()).then(() => true, () => false);
   throw new MapError(deleted ? "sceneIncomplete" : "sceneIncompleteKept", { ...details, name: data.name, problems: problems.join("; ") });
+}
+
+/**
+ * Foundry makes a new Scene's thumbnail from the background of its initial level, which a gallery no longer has (its
+ * image is a Tile): draw it here, as Foundry does, when the canvas can. A Scene without one still works.
+ */
+async function addThumbnail(scene, data, { canvas }) {
+  const initial = data.levels.find(level => level._id === data.initialLevel);
+  if (initial.background.src || scene.thumb || !canvas?.ready) return;
+  try {
+    const { thumb } = await scene.createThumbnail();
+    await scene.update({ thumb });
+  } catch { /* The import stays a success. */ }
 }
 
 /**
@@ -243,6 +258,7 @@ export async function importMap(archive, { folder, onProgress = () => {} } = {},
     if (carte.version === MAP_VERSION_2) {
       await assertComplete(scene, data, failed, transitionIds, current, { uploaded: [...uploaded], folder: path });
     } else if (failed.length) warnings.push("drops");
+    await addThumbnail(scene, data, services);
     return { scene, folder: path, uploaded, warnings };
   } catch (error) {
     if (error instanceof MapError) {

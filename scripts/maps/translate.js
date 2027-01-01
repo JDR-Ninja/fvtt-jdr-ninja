@@ -1,7 +1,7 @@
 /**
  * Translates a validated map description (see description.js) into the data of one Foundry V14 Scene: its Levels,
- * Walls and Regions. Pure: no Foundry globals, so it runs in Node tests; the Foundry side (import.js) feeds it the
- * uploaded image paths, the world's scale and the padding shift.
+ * Walls, Regions and, for a hall open to the floor above, Tiles. Pure: no Foundry globals, so it runs in Node tests; the
+ * Foundry side (import.js) feeds it the uploaded image paths, the world's scale and the padding shift.
  */
 import { MAP_VERSION_2, levelWalls } from "./description.js";
 import { COST_AREA_TYPES, planTransitions } from "./description-v2.js";
@@ -33,13 +33,14 @@ const WALLS = Object.freeze({
   railing: { door: 0, move: NORMAL, sight: NONE, light: NONE, sound: NONE },
 });
 
-const COLORS = Object.freeze({ link: "#7a5af8", water: "#3b82f6", ice: "#7dd3fc", squeeze: "#d97706", dropSource: "#dc2626", dropDestination: "#16a34a" });
+const COLORS = Object.freeze({ link: "#7a5af8", floor: "#6b7280", water: "#3b82f6", ice: "#7dd3fc", squeeze: "#d97706", dropSource: "#dc2626", dropDestination: "#16a34a" });
 
 /** Region names. The Foundry side passes localized ones; these are the fallback. A number follows each. */
 export const DEFAULT_NAMES = Object.freeze({
   scene: "JDR Ninja map", level: "Level", link: "Passage between levels", stairs: "Stairs", ladder: "Ladder",
   lift: "Lift", hatch: "Hatch", ramp: "Ramp", water: "Water", ice: "Ice", squeeze: "Tight squeeze",
   dropSource: "Drop", dropDestination: "Drop landing", passage: "Passage", portal: "Portal", landing: "Arrival",
+  floor: "Floor",
 });
 
 const LINK_KINDS = Object.freeze(["stairs", "ladder", "lift", "hatch", "ramp"]);
@@ -113,6 +114,77 @@ function runs(xs) {
     else spans.push({ x, length: 1 });
   }
   return spans;
+}
+
+/* ------------------------------ open storeys ----------------------------- */
+
+/** A floor stops sight, light and sound, and nothing else: movement and the drawing stay as they are. */
+const FLOOR_SURFACE = Object.freeze({ placement: "bottom", light: true, sight: true, sound: true,
+  move: false, occlusion: false, exposure: false, culling: false });
+
+/**
+ * Lets the levels a map joins by `seesThrough` (a hall and the gallery above it) see each other, without anyone seeing
+ * through a floor. Changes `levels` in place and returns the Tiles and floor Regions this takes; without
+ * `seesThrough`, nothing changes.
+ *
+ * @param {object[]} levels    The Level data, `visibility.levels` holding what the map says each one sees.
+ * @param {object} options
+ * @param {{x: number, y: number, width: number, height: number}} options.area  The scene rectangle, padding cells in.
+ * @param {(levelId: string) => object[]} options.holes  The Region hole shapes of a level's voids.
+ * @param {(key: string) => string} options.makeId
+ * @param {() => string} options.floorName
+ */
+function openStoreys(levels, { area, holes, makeId, floorName }) {
+  const sees = new Map(levels.map(level => [level._id, [...level.visibility.levels]]));
+  // Foundry shows a token of another level only if the viewed level lists it: the hall has to list its gallery too.
+  for (const upper of levels) {
+    for (const lower of levels.filter(level => sees.get(upper._id).includes(level._id))) {
+      if (!lower.visibility.levels.includes(upper._id)) lower.visibility.levels.push(upper._id);
+    }
+  }
+  const byHeight = [...levels].sort((a, b) => a.elevation.bottom - b.elevation.bottom);
+
+  // A level's background is drawn over every level that level is seen from, and would hide the hall. A Tile is drawn
+  // on its own levels only: this one and those above that look down on it.
+  const tiles = [];
+  for (const level of byHeight) {
+    if (!sees.get(level._id).length) continue;
+    const above = byHeight.filter(other => other.elevation.bottom > level.elevation.bottom && sees.get(other._id).includes(level._id));
+    tiles.push({ _id: makeId(`tiles/${level._id}`), texture: { src: level.background.src, fit: "fill" },
+      x: area.x + area.width / 2, y: area.y + area.height / 2, width: area.width, height: area.height,
+      elevation: level.elevation.bottom, levels: [level._id, ...above.map(other => other._id)],
+      // Below anything the Gamemaster adds at the same height.
+      sort: -1, locked: true, restrictions: { light: true, weather: true } });
+    level.background = { src: null };
+  }
+
+  // The groups of levels that see one another, directly or in a chain.
+  let groups = [];
+  for (const level of levels) {
+    const linked = new Set([level._id, ...level.visibility.levels]);
+    const joined = groups.filter(group => [...linked].some(id => group.has(id)));
+    groups = [...groups.filter(group => !joined.includes(group)), new Set([...linked, ...joined.flatMap(group => [...group])])];
+  }
+
+  // One floor under each level that stands between two levels of a group, whether the group skips it or not.
+  const regions = [];
+  for (let i = 1; i < byHeight.length; i++) {
+    const below = byHeight[i - 1], level = byHeight[i];
+    const inGroup = groups.filter(group => group.size > 1 && byHeight.slice(0, i).some(l => group.has(l._id))
+      && byHeight.slice(i).some(l => group.has(l._id)));
+    if (!inGroup.length || level.elevation.bottom === below.elevation.bottom) continue;
+    // Foundry tests a floor against the level a ray leaves and the level it reaches: every linked level lists it.
+    const members = byHeight.filter(l => inGroup.some(group => group.has(l._id))).map(l => l._id);
+    // Halfway up the storey below: at the floor's own height, a token at a railing would see through the floor it
+    // stands on, its eyes being above it.
+    const height = round((below.elevation.bottom + level.elevation.bottom) / 2);
+    const key = `floors/${level._id}`;
+    regions.push({ _id: makeId(`${key}/region`), name: floorName(), color: COLORS.floor,
+      shapes: [{ type: "rectangle", hole: false, ...area, anchorX: 0, anchorY: 0, rotation: 0, gridBased: false }, ...holes(level._id)],
+      elevation: { bottom: height, top: height }, levels: members, visibility: REGION_VISIBILITY_LAYER,
+      behaviors: [{ _id: makeId(`${key}/behavior`), name: "", type: "defineSurface", system: { ...FLOOR_SURFACE } }] });
+  }
+  return { tiles, regions };
 }
 
 /* ------------------------------- the scene ------------------------------- */
@@ -234,6 +306,12 @@ export function buildSceneData(carte, options = {}) {
     regions.push(landing, source);
   }
 
+  const open = openStoreys(levels, {
+    area: { x: shift.x, y: shift.y, width, height }, makeId: key => ids.make(key), floorName: () => nameOf("floor", names.floor),
+    holes: id => shapes(carte.levels.find(level => byId.get(level.id).id === id).voids).map(shape => ({ ...shape, hole: true })),
+  });
+  regions.push(...open.regions);
+
   const initial = carte.levels.find(level => level.order === 0) ?? carte.levels[0];
   return {
     _id: sceneId, name: carte.name?.trim() || names.scene,
@@ -242,6 +320,7 @@ export function buildSceneData(carte, options = {}) {
     tokenVision: true, environment: { globalLight: { enabled: true } },
     initialLevel: byId.get(initial.id).id,
     levels, walls, regions,
+    ...(open.tiles.length && { tiles: open.tiles }),
   };
 }
 
@@ -354,6 +433,12 @@ function buildSceneDataV2(carte, options) {
       shapesOf(step.source), [from.id], from.band, [made]));
   }
 
+  const open = openStoreys(levels, {
+    area: { x: shift.x, y: shift.y, width, height }, makeId: make, floorName: () => nameOf("floor"),
+    holes: id => cellRectangles(carte.levels.find(level => byId.get(level.id).id === id).voids).map(r => ({ ...rectangle(r), hole: true })),
+  });
+  regions.push(...open.regions);
+
   const { start } = carte;
   const first = start ? carte.levels.find(level => level.id === start.level)
     : carte.levels.find(level => level.order === 0) ?? carte.levels[0];
@@ -367,6 +452,7 @@ function buildSceneDataV2(carte, options) {
     initialLevel: byId.get(first.id).id,
     ...(start && { initial: { x: Math.round(px(start.x)), y: Math.round(py(start.y)), scale: 1 } }),
     levels, walls, lights, regions,
+    ...(open.tiles.length && { tiles: open.tiles }),
   };
 }
 

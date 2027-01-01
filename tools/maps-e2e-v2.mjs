@@ -6,8 +6,8 @@
 // player's permissions, hosts removed, large tokens, distance rules and fences. A case the map has nothing for is skipped.
 import { join } from "node:path";
 import { buildSceneData, paddingShift, sceneScale } from "../scripts/maps/translate.js";
-import { calm, inPage, moveError, startMove, trackDraws, viewLevel } from "./maps-e2e-page.mjs";
-import { DAY_STATES, activeAt, darknessRange, darknessSteps, emits, indoorCells, mapPlaces, roomCells, voidCells } from "./maps-e2e-places.mjs";
+import { calm, hallSight, inPage, moveError, startMove, trackDraws, viewLevel } from "./maps-e2e-page.mjs";
+import { DAY_STATES, activeAt, darknessRange, darknessSteps, emits, hallSpots, indoorCells, mapPlaces, roomCells, voidCells } from "./maps-e2e-places.mjs";
 
 const WINDOW = "#jdr-ninja-map-import";
 
@@ -103,7 +103,7 @@ export async function checkMapV2({ carte, check, assert, report, reportDir, page
     const source = scene.toObject();
     return {
       source, tokens: scene.tokens.size,
-      invalid: [scene.levels, scene.walls, scene.lights, scene.regions].reduce((n, c) => n + c.invalidDocumentIds.size, 0)
+      invalid: [scene.levels, scene.walls, scene.lights, scene.regions, scene.tiles].reduce((n, c) => n + c.invalidDocumentIds.size, 0)
         + scene.regions.contents.reduce((n, r) => n + r.behaviors.invalidDocumentIds.size, 0),
       destinations: scene.regions.contents.flatMap(region => region.behaviors.contents.filter(b => b.type === "teleportToken").map(b => ({
         id: b.id, targets: [...b.system.destinations].map(uuid => {
@@ -129,13 +129,17 @@ export async function checkMapV2({ carte, check, assert, report, reportDir, page
       assert.deepEqual([source.initial.x, source.initial.y, source.initial.scale], [at(carte.start.x, "x"), at(carte.start.y, "y"), 1]);
     }
     const byId = list => new Map(list.map(d => [d._id, d]));
-    for (const name of ["levels", "walls", "lights", "regions"]) {
-      assert.equal(source[name].length, expected[name].length, name);
+    for (const name of ["levels", "walls", "lights", "regions", "tiles"]) {
+      assert.equal(source[name].length, expected[name]?.length ?? 0, name);
       const found = byId(source[name]);
-      for (const want of expected[name]) {
+      for (const want of expected[name] ?? []) {
         const got = found.get(want._id);
         assert(got, `${name} ${want._id}`);
-        if (name === "levels") assert.deepEqual([got.elevation.bottom, got.elevation.top], [want.elevation.bottom, want.elevation.top]);
+        if (name === "levels") {
+          assert.deepEqual([got.elevation.bottom, got.elevation.top], [want.elevation.bottom, want.elevation.top]);
+          assert.deepEqual([...got.visibility.levels].sort(), [...want.visibility.levels].sort(), "what the level sees");
+        }
+        if (name === "tiles") for (const key of ["x", "y", "width", "height", "elevation", "levels", "locked"]) assert.deepEqual(got[key], want[key], `tile ${key}`);
         if (name === "walls") {
           for (const key of ["c", "levels", "door", "ds", "dir", "move", "sight", "light", "sound"]) assert.deepEqual(got[key], want[key], `wall ${key}`);
           assert.deepEqual(got.threshold, want.threshold, "wall threshold");
@@ -405,7 +409,7 @@ export async function checkMapV2({ carte, check, assert, report, reportDir, page
       const scene = game.scenes.get(sceneId), region = scene.regions.get(regionId), level = scene.levels.get(levelId);
       await scene.deleteEmbeddedDocuments("Token", scene.tokens.map(t => t.id));
       const size = scene.grid.size, elevation = level.elevation.base, triggers = scene.regions.filter(r =>
-        r.behaviors.some(b => b.type !== "modifyMovementCost") && r.behaviors.size && r._source.levels.includes(levelId));
+        r.behaviors.some(b => !["modifyMovementCost", "defineSurface"].includes(b.type)) && r._source.levels.includes(levelId));
       const reach = tokenSize * size;
       // Whether a token whose top-left corner is there has its centre in the Region.
       const inside = (r, x, y) => r.testPoint({ x: x + reach / 2, y: y + reach / 2, elevation });
@@ -1301,6 +1305,15 @@ export async function checkMapV2({ carte, check, assert, report, reportDir, page
   await visibilityCases();
   await dayCase();
 
+  await attempt("v2: a hall and its gallery see each other from a player's seat, and nobody sees through the floor", async () => {
+    const spots = canvas ? hallSpots(carte) : null;
+    if (!spots) { report.cases.at(-1).note = canvas ? "the map has no void" : "needs --canvas"; return "skipped"; }
+    await prepareSeat();
+    const rows = await hallSight({ page, player, sceneId, carte, actorId: (await ensurePlayer()).actorId, spots });
+    note({ spots, rows });
+    assert.deepEqual(rows.filter(row => row.seen !== row.expected), []);
+  });
+
   await attempt("v2: distance rules, a source nearer than a wall's threshold passes it and one further does not", async () => {
     await prepareSeat();
     const probes = [];
@@ -1370,7 +1383,7 @@ export async function checkMapV2({ carte, check, assert, report, reportDir, page
     }, { sceneId, tokenId, to });
   };
   const inTrigger = (level, points) => expected.regions.some(region => region.levels.includes(level._id)
-    && region.behaviors.some(b => b.type !== "modifyMovementCost") && region.shapes.some(shape => points.some(([x, y]) => !shape.points
+    && region.behaviors.some(b => !["modifyMovementCost", "defineSurface"].includes(b.type)) && region.shapes.some(shape => points.some(([x, y]) => !shape.points
       && x >= shape.x && x <= shape.x + shape.width && y >= shape.y && y <= shape.y + shape.height)));
   /** Up to `max` walls that pass the test and have a free place on both sides, away from any trigger. */
   const crossable = (test, max) => floorsData().flatMap(({ level, walls }) => walls.filter(wall => test(wall, walls))

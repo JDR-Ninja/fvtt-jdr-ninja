@@ -290,3 +290,31 @@ export function roomCells(levels, grid) {
   if (outside.length) notes.push(`no indoor cell, the middle is used: ${outside.join(", ")}`);
   return { cells: own.map(cell => cell ?? middle), note: notes.join("; ") };
 }
+
+/* ----------------------------------- halls ------------------------------- */
+
+/**
+ * Where to stand to check sight between a hall and its gallery: a void cell of a level that sees through, and the cell
+ * beside it on that level's floor, with no wall between them but a railing above. `upper` and `lower` are indexes of the
+ * description's levels. Null when no level has such a void.
+ */
+export function hallSpots(carte) {
+  const cuts = (walls, [x, y], [nx, ny]) => (walls ?? []).some(w => nx === x
+    ? w.y1 === Math.max(y, ny) && w.y2 === w.y1 && w.x1 <= x && w.x2 > x
+    : w.x1 === Math.max(x, nx) && w.x2 === w.x1 && w.y1 <= y && w.y2 > y);
+  for (const [upper, level] of carte.levels.entries()) {
+    const seen = carte.levels.map((other, i) => [other, i]).filter(([other]) => (level.seesThrough ?? []).includes(other.id)
+      && other.elevation < level.elevation).sort((a, b) => b[0].elevation - a[0].elevation);
+    const voids = voidCells(level);
+    for (const [below, lower] of seen) {
+      for (const key of voids) {
+        const hall = key.split(",").map(Number), [x, y] = hall;
+        const rail = [[x, y - 1], [x, y + 1], [x - 1, y], [x + 1, y]].find(cell => cell[0] >= 0 && cell[1] >= 0
+          && cell[0] < carte.grid.columns && cell[1] < carte.grid.rows && !voids.has(cell.join())
+          && !cuts(level.walls?.filter(w => w.type !== "railing"), hall, cell) && !cuts(below.walls, hall, cell));
+        if (rail) return { upper, lower, hall, rail };
+      }
+    }
+  }
+  return null;
+}

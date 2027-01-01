@@ -443,6 +443,7 @@ function services({ units = "m", damage, failUpdate = false, failDelete = false 
   function makeScene(data) {
     const scene = { id: data._id, name: data.name, environment: structuredClone(data.environment), initial: structuredClone(data.initial ?? {}),
       _source: { initialLevel: data.initialLevel }, levels: collection(data.levels), walls: collection(data.walls), lights: collection(data.lights),
+      tiles: collection(data.tiles ?? []),
       async delete() { if (failDelete) throw new Error("denied"); calls.deleted.push(scene.id); } };
     const behavior = source => {
       const made = { id: source._id, type: source.type, system: { ...source.system, destinations: new Set(source.system.destinations) },
@@ -592,10 +593,35 @@ test("a Scene that lost a document, its lighting or its start view is not a succ
   }
 });
 
+/** The shared example with the ground floor open onto the basement. */
+const open = () => changed(c => { c.levels[0].seesThrough = ["B1"]; c.levels[0].voids = [{ y: 4, spans: [{ x: 5, length: 2 }] }]; });
+
+test("an open storey keeps the lights, gives each import its own Tile and floor ids, and changes nothing else", () => {
+  const closed = build(), data = build(open());
+  assert.deepEqual(data.lights, closed.lights);
+  assert.deepEqual(data.walls, closed.walls);
+  assert.deepEqual(data.regions.slice(0, closed.regions.length), closed.regions);
+  assert.deepEqual(data.tiles.map(tile => [tile.texture.src, tile.elevation, tile.x, tile.y, tile.width, tile.height]),
+    [[IMAGES.L0, 0, 1200, 1100, 1600, 1400]]);
+  const [floor] = data.regions.slice(closed.regions.length);
+  assert.deepEqual(floor.elevation, { bottom: -3, top: -3 });
+  assert.deepEqual(floor.levels, [data.levels[1]._id, data.levels[0]._id], "from the lowest");
+  const ids = made => [...made.tiles, ...made.regions.slice(closed.regions.length)].map(document => document._id);
+  assert.deepEqual(ids(build(open())), ids(data));
+  assert(ids(build(open(), { sceneId: "SceneBBBBBBBBBBB" })).every(id => !ids(data).includes(id)));
+  assert.equal(Object.hasOwn(closed, "tiles"), false);
+});
+
+test("a Scene that lost a Tile is not a success", async () => {
+  const s = services({ damage: scene => scene.tiles.clear() });
+  await assert.rejects(importMap(await readMapArchive(archiveBytes(open())), { folder: FOLDER }, s),
+    incomplete("sceneIncomplete", details => details.problems === "JDRNINJA.maps.incomplete.tiles"));
+});
+
 test("every locale names what an incomplete Scene lacks", async () => {
   for (const lang of ["en", "fr", "es", "de", "it"]) {
     const strings = JSON.parse(await readFile(new URL(`../lang/${lang}.json`, import.meta.url), "utf8"));
-    for (const key of ["levels", "walls", "lights", "regions", "lighting", "view", "transitions"]) {
+    for (const key of ["levels", "walls", "lights", "tiles", "regions", "lighting", "view", "transitions"]) {
       assert(strings[`JDRNINJA.maps.incomplete.${key}`], `${lang} ${key}`);
     }
     for (const key of ["summary.lights", "summary.transitions"]) assert(strings[`JDRNINJA.maps.${key}`], `${lang} ${key}`);

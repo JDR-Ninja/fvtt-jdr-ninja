@@ -2,6 +2,12 @@
 
 All notable changes to the JDR Ninja module for Foundry VTT are listed here.
 
+## [Unreleased]
+
+### Fixed
+
+- **Map import:** in a hall open to the floor above, tokens in the hall and at the gallery railing now see each other, and no one sees through a floor.
+
 ## [0.8.1] - 2026-12-16
 
 ### Fixed

@@ -85,3 +85,59 @@ export async function startMove(seat, { sceneId, tokenId, target }) {
 
 /** The error of the last walk, or null. */
 export const moveError = seat => seat.evaluate(() => globalThis.jdrMove?.error ?? null);
+
+/**
+ * Sight between a hall and its gallery from a player's seat: each sees the other, and the one at the railing does not
+ * see through the floor under its feet, nor is seen through it. `spots` is hallSpots' answer.
+ */
+export async function hallSight({ page, player, sceneId, carte, actorId, spots }) {
+  const saved = await inPage(page, async sceneId => {
+    const scene = game.scenes.get(sceneId), { darknessLevel, globalLight } = scene.toObject().environment;
+    await scene.activate();
+    await scene.update({ "environment.darknessLevel": 0, "environment.globalLight.enabled": true });
+    return { darknessLevel, enabled: globalLight.enabled };
+  }, sceneId);
+  const { upper, lower, hall, rail } = spots, pad = carte.grid.paddingCells;
+  const rows = [];
+  try {
+    for (const [name, watcher, target, expected] of [
+      ["the gallery sees the hall", [upper, rail], [lower, hall], true], ["the hall sees the gallery", [lower, hall], [upper, rail], true],
+      ["the gallery does not see under its floor", [upper, rail], [lower, rail], false],
+      ["under the floor, the gallery is not seen", [lower, rail], [upper, rail], false],
+    ]) {
+      const { tokenId, targetId, levelId } = await inPage(page, async ({ sceneId, actorId, pad, places }) => {
+        const scene = game.scenes.get(sceneId), size = scene.grid.size, rect = scene.dimensions.sceneRect;
+        await scene.deleteEmbeddedDocuments("Token", scene.tokens.map(t => t.id));
+        const made = await scene.createEmbeddedDocuments("Token", places.map(([order, [x, y]], i) => {
+          const level = scene.levels.contents.find(l => l.sort === order);
+          return { name: i ? "Target" : "Watcher", ...(!i && { actorId }), sight: { enabled: !i }, width: 1, height: 1, level: level.id,
+            x: rect.x + (x + pad) * size, y: rect.y + (y + pad) * size, elevation: level.elevation.base };
+        }));
+        // By name: the created documents do not always come back in the order asked.
+        const [tokenId, targetId] = ["Watcher", "Target"].map(name => made.find(t => t.name === name).id);
+        return { tokenId, targetId, levelId: scene.tokens.get(tokenId)._source.level };
+      }, { sceneId, actorId, pad, places: [watcher, target].map(([index, cell]) => [carte.levels[index].order, cell]) });
+      await player.waitForFunction(({ sceneId, tokenId }) => game.scenes.get(sceneId)?.tokens.get(tokenId), { sceneId, tokenId });
+      await calm(player);
+      if (await player.evaluate(() => canvas.level?.id) !== levelId) await viewLevel(player, sceneId, levelId, [tokenId]);
+      // Read once the only vision source is the watcher's, refreshed: a token just made can keep its first visibility,
+      // and a control taken while the floor is still settling can be lost, so it is taken again until it holds.
+      await player.waitForFunction(id => {
+        const token = canvas.tokens.get(id), active = [...canvas.effects.visionSources].filter(source => source.active);
+        if (token && !token.controlled) token.control({ releaseOthers: true });
+        return active.length === 1 && active[0].object === token && active[0].level === canvas.level;
+      }, tokenId);
+      await player.evaluate(() => canvas.perception.update({ initializeVision: true, refreshVision: true }, true));
+      await player.waitForTimeout(1000);
+      const seen = await player.evaluate(id => { const token = canvas.tokens.get(id); return Boolean(token?.visible && token.isVisible); }, targetId);
+      rows.push({ name, expected, seen });
+    }
+  } finally {
+    await inPage(page, async ({ sceneId, saved }) => {
+      const scene = game.scenes.get(sceneId);
+      await scene.deleteEmbeddedDocuments("Token", scene.tokens.map(t => t.id));
+      await scene.update({ "environment.darknessLevel": saved.darknessLevel, "environment.globalLight.enabled": saved.enabled });
+    }, { sceneId, saved });
+  }
+  return rows;
+}

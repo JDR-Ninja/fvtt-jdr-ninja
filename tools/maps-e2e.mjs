@@ -26,10 +26,11 @@ import { chromium } from "playwright";
 import { readMapArchive } from "../scripts/maps/zip.js";
 import { summarize, levelWalls } from "../scripts/maps/description.js";
 import { uploadName } from "../scripts/maps/import.js";
-import { paddingShift, cellRectangles, cellsToMap } from "../scripts/maps/translate.js";
+import { buildSceneData, paddingShift, cellRectangles, cellsToMap } from "../scripts/maps/translate.js";
 import { LOAD_TIMEOUT, browserSignals, createFoundryHost, joinWorld } from "./foundry-host.mjs";
 import { checkMapV2 } from "./maps-e2e-v2.mjs";
-import { calm, inPage, moveError, startMove, trackDraws, viewLevel } from "./maps-e2e-page.mjs";
+import { calm, hallSight, inPage, moveError, startMove, trackDraws, viewLevel } from "./maps-e2e-page.mjs";
+import { hallSpots } from "./maps-e2e-places.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values: args } = parseArgs({ options: { zip: { type: "string" }, canvas: { type: "boolean", default: false } } });
@@ -71,7 +72,10 @@ try {
   const costAreas = carte.levels.flatMap(level => level.areas ?? []).filter(area => ["water", "ice", "squeeze"].includes(area.type));
   const expected = { levels: carte.levels.length, walls: counts.walls, doors: wallsOf("door"), secretDoors: wallsOf("secretDoor"),
     windows: wallsOf("window"), railings: wallsOf("railing"), links: counts.links, areas: costAreas.length, drops: counts.drops };
-  expected.regions = expected.links + expected.areas + 2 * expected.drops;
+  // The floors a hall open to the level above takes: the translator's own count.
+  const floors = buildSceneData(carte, { distance: 5, units: "ft", images: Object.fromEntries(carte.levels.map(level => [level.id, "image"])) })
+    .regions.filter(region => region.behaviors.some(behavior => behavior.type === "defineSurface")).length;
+  expected.regions = expected.links + expected.areas + 2 * expected.drops + floors;
   const v2 = carte.version === 2;
   report.expected = v2 ? counts : expected;
   report.zipSha256 = createHash("sha256").update(await readFile(zipPath)).digest("hex");
@@ -151,8 +155,10 @@ try {
           fromLevels: [...region._source.levels],
           destinationBand: target ? { bottom: target.elevation.bottom, top: target.elevation.top } : null };
       });
+      // A level that sees through has its image as a Tile at its own height, no longer as background.
+      const srcOf = level => level.background.src || scene.tiles.find(tile => tile.elevation === level.elevation.bottom)?.texture.src;
       const images = await Promise.all(scene.levels.contents.map(async level => {
-        const response = await fetch(level.background.src);
+        const response = await fetch(srcOf(level));
         return { id: level.id, ok: response.ok, type: response.headers.get("content-type") };
       }));
       return {
@@ -161,7 +167,7 @@ try {
         globalLight: scene.environment.globalLight.enabled, sceneX: scene.dimensions.sceneX, sceneY: scene.dimensions.sceneY,
         initialLevel: scene.initialLevel?.id,
         levels: scene.levels.contents.map(level => ({ id: level.id, name: level.name, sort: level.sort, bottom: level.elevation.bottom, top: level.elevation.top,
-          src: level.background.src, fit: level.textures.fit, sees: [...level.visibility.levels] })),
+          src: srcOf(level), fit: level.textures.fit, sees: [...level.visibility.levels] })),
         walls: scene.walls.contents.map(wall => ({ c: [...wall.c], levels: [...wall._source.levels], door: wall.door, ds: wall.ds, move: wall.move, sight: wall.sight, light: wall.light, sound: wall.sound, threshold: { light: wall.threshold?.light, sight: wall.threshold?.sight, attenuation: wall.threshold?.attenuation } })),
         regions: scene.regions.contents.map(region => ({ name: region.name, levels: [...region._source.levels], bottom: region.elevation.bottom, top: region.elevation.top,
           shapes: region.shapes.length, rectangles: region.shapes.filter(shape => shape.type === "rectangle").map(shape => [shape.x, shape.y, shape.width, shape.height]),
@@ -194,7 +200,9 @@ try {
       assert(close(level.bottom, source.elevation * evidence.distance) && close(level.top, (source.elevation + source.height) * evidence.distance), "the elevation band");
       assert.equal(level.fit, "fill");
       assert(level.src.startsWith(`${uploadFolder}/`) && level.src.endsWith(uploadName(source.image.file, used)), `${level.src} is the uploaded image of level ${index}`);
-      assert.deepEqual([...level.sees].sort(), (source.seesThrough ?? []).map(id => evidence.levels.find(l => l.sort === carte.levels.find(c => c.id === id).order).id).sort());
+      // Each of two levels joined by seesThrough lists the other.
+      const joined = carte.levels.filter(other => (source.seesThrough ?? []).includes(other.id) || (other.seesThrough ?? []).includes(source.id));
+      assert.deepEqual([...level.sees].sort(), joined.map(other => evidence.levels.find(l => l.sort === other.order).id).sort());
       const image = evidence.images.find(candidate => candidate.id === level.id);
       assert(image.ok && /^image\//.test(image.type), `the image of level ${index} is served`);
     }
@@ -382,6 +390,14 @@ try {
     assert.equal(landed.inLanding, true, "the token is inside the landing Region");
     if (args.canvas) await calm(seatPage, { sceneId, tokenId: setup.tokenId });
     assert.equal(await moveError(seatPage), null, "the walk raised no error");
+  });
+
+  if (!v2) await check("a hall and its gallery see each other from a player's seat, and nobody sees through the floor", async () => {
+    const spots = args.canvas ? hallSpots(carte) : null;
+    if (!spots) { report.cases.at(-1).note = args.canvas ? "the map has no void" : "needs --canvas"; return "skipped"; }
+    const rows = await hallSight({ page, player: await seat(), sceneId, carte, actorId: (await ensurePlayer()).actorId, spots });
+    report.cases.at(-1).native = { spots, rows };
+    assert.deepEqual(rows.filter(row => row.seen !== row.expected), []);
   });
 
   const failed = !v2 ? [] : await checkMapV2({ carte, check, assert, report, reportDir, page, panel, zipPath, uploadFolder, canvas: args.canvas,
